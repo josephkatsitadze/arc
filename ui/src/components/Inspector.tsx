@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { api, artworkUrl, audioUrl, TrackDetail } from "../api";
-import { fmtBpm, fmtBytes, fmtDate, fmtDuration } from "../format";
+import { api, artworkUrl, audioUrl, TrackDetail, TrackDNA } from "../api";
+import { fmtBpm, fmtBytes, fmtDate, fmtDuration, keyName } from "../format";
 
 const EDITABLE: { field: string; label: string; eff: keyof TrackDetail; orig: keyof TrackDetail }[] = [
   { field: "title", label: "Title", eff: "e_title", orig: "title" },
@@ -68,14 +68,17 @@ function EditableField({ t, def, onSaved }: { t: TrackDetail; def: (typeof EDITA
   );
 }
 
-export default function Inspector({ trackId, onChanged, onClose, onSelect }: { trackId: number | null; onChanged: () => void; onClose: () => void; onSelect: (id: number) => void }) {
+export default function Inspector({ trackId, onChanged, onClose, onSelect, onOpenDna }: { trackId: number | null; onChanged: () => void; onClose: () => void; onSelect: (id: number) => void; onOpenDna: (id: number) => void }) {
   const [t, setT] = useState<TrackDetail | null>(null);
+  const [dna, setDna] = useState<TrackDNA | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
   useEffect(() => {
     if (trackId == null) return setT(null);
     let alive = true;
     api.track(trackId).then((d) => alive && (setT(d), setErr(null))).catch((e) => alive && setErr(e.message));
+    setDna(null);
+    api.trackDna(trackId).then((d) => alive && setDna(d)).catch(() => alive && setDna(null));
     return () => {
       alive = false;
     };
@@ -113,9 +116,20 @@ export default function Inspector({ trackId, onChanged, onClose, onSelect }: { t
 
       <section>
         <h3>Analysis</h3>
-        <div className="notice muted">
-          Not analysed yet. BPM, key, energy, drive, structure and Track DNA arrive in Phase 3. Nothing below is an estimate made by this app.
-        </div>
+        {dna ? (
+          <>
+            <div className="insp-dna">
+              <div><div className="l">BPM</div><div className="n">{(dna.overrides.bpm ? parseFloat(dna.overrides.bpm) : dna.analysis.bpm).toFixed(1)}</div></div>
+              <div><div className="l">Key</div><div className="n">{dna.overrides.key ?? dna.analysis.key}</div><div className="faint small">{keyName(dna.overrides.key ?? dna.analysis.key)}</div></div>
+              <div><div className="l">Energy</div><div className="n">{dna.overrides.energy ?? dna.dna?.energy.toFixed(1)}</div></div>
+              <div><div className="l">Drive</div><div className="n">{dna.overrides.drive ?? dna.dna?.drive.toFixed(1)}</div></div>
+            </div>
+            <div className="faint small">{dna.dna?.groove.labels.map((l) => l.label).join(" · ")}</div>
+            <button className="btn small" style={{ margin: "10px 0 6px" }} onClick={() => onOpenDna(t.id)}>Open Track DNA →</button>
+          </>
+        ) : (
+          <div className="notice muted">Not analysed yet. New tracks are analysed automatically after a scan, or start it from the Dashboard.</div>
+        )}
         <div className="kv">
           <div className="k">BPM <span className="src-tag">tag</span></div>
           <div className="v mono">{t.tag_bpm != null ? fmtBpm(t.tag_bpm) : <span className="faint">not tagged</span>}</div>
@@ -124,7 +138,7 @@ export default function Inspector({ trackId, onChanged, onClose, onSelect }: { t
           <div className="k">Key <span className="src-tag">tag</span></div>
           <div className="v mono">{t.tag_key ?? <span className="faint">not tagged</span>}</div>
         </div>
-        <p className="faint small">"tag" = value written into the file by other software (Rekordbox, Beatport, Mixed In Key…). Unverified.</p>
+        <p className="faint small">"tag" = written into the file by other software (Rekordbox, Beatport, Mixed In Key…), shown for comparison.</p>
       </section>
 
       <section>

@@ -10,12 +10,14 @@ EDITABLE_FIELDS = {"title", "artist", "album", "genre", "label", "year", "commen
 LIST_COLUMNS = """
   id, e_title AS title, e_artist AS artist, e_album AS album, e_genre AS genre, e_label AS label,
   e_year AS year, duration, format, sample_rate, bit_depth, bitrate, tag_bpm, tag_key,
-  artwork_id, date_added, missing, scan_error, override_count, rel_path, folder_id
+  artwork_id, date_added, missing, scan_error, override_count, rel_path, folder_id,
+  bpm, key, energy, drive, bpm_confidence, key_confidence, key_alt, lufs, analysed, analysis_override_count
 """
 SORTS = {
     "title": "e_title COLLATE NOCASE", "artist": "e_artist COLLATE NOCASE", "album": "e_album COLLATE NOCASE",
     "genre": "e_genre COLLATE NOCASE", "duration": "duration", "tag_bpm": "tag_bpm", "tag_key": "tag_key",
     "format": "format", "date_added": "date_added", "sample_rate": "sample_rate", "label": "e_label COLLATE NOCASE",
+    "bpm": "bpm", "key": "CAST(key AS INTEGER) {dir} NULLS LAST, key", "energy": "energy", "drive": "drive",
 }
 
 
@@ -36,12 +38,12 @@ def list_tracks(conn: sqlite3.Connection, q: str = "", sort: str = "artist", des
         args.append(folder_id)
     if not include_missing:
         where.append("missing = 0")
-    order = SORTS.get(sort, SORTS["artist"])
     direction = "DESC" if desc else "ASC"
+    order = SORTS.get(sort, SORTS["artist"]).replace("{dir}", direction)
     w = " AND ".join(where)
-    total = conn.execute(f"SELECT COUNT(*) FROM track_effective WHERE {w}", args).fetchone()[0]
+    total = conn.execute(f"SELECT COUNT(*) FROM track_full WHERE {w}", args).fetchone()[0]
     rows = conn.execute(
-        f"SELECT {LIST_COLUMNS} FROM track_effective WHERE {w} ORDER BY {order} {direction} NULLS LAST, id LIMIT ? OFFSET ?",
+        f"SELECT {LIST_COLUMNS} FROM track_full WHERE {w} ORDER BY {order} {direction} NULLS LAST, id LIMIT ? OFFSET ?",
         [*args, limit, offset],
     ).fetchall()
     return {"total": total, "tracks": [dict(r) for r in rows]}
@@ -92,7 +94,8 @@ def stats(conn: sqlite3.Connection) -> dict:
         "with_tag_bpm": one("SELECT COUNT(*) FROM tracks WHERE tag_bpm IS NOT NULL AND missing=0"),
         "with_tag_key": one("SELECT COUNT(*) FROM tracks WHERE tag_key IS NOT NULL AND missing=0"),
         "without_artist": one("SELECT COUNT(*) FROM track_effective WHERE (e_artist IS NULL OR e_artist='') AND missing=0"),
-        "analysed": one("SELECT COUNT(DISTINCT track_id) FROM analysis_status WHERE status='done'"),
+        "analysed": one("SELECT COUNT(*) FROM track_analysis a JOIN tracks t ON t.id=a.track_id WHERE t.missing=0"),
+        "analysis_errors": one("SELECT COUNT(*) FROM analysis_status WHERE status='error'"),
         "formats": [dict(r) for r in conn.execute(
             "SELECT format, COUNT(*) n FROM tracks WHERE missing=0 GROUP BY format ORDER BY n DESC")],
         "resolutions": [dict(r) for r in conn.execute(

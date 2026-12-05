@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { api, artworkUrl, TrackRow } from "../api";
-import { fmtBpm, fmtDate, fmtDuration, fmtRate } from "../format";
+import { fmtBpm, fmtDate, fmtDuration, fmtRate, keyName } from "../format";
 import Inspector from "../components/Inspector";
 
-type SortKey = "title" | "artist" | "album" | "genre" | "label" | "tag_bpm" | "tag_key" | "duration" | "format" | "sample_rate" | "date_added";
+type SortKey = "title" | "artist" | "album" | "genre" | "label" | "bpm" | "key" | "energy" | "drive" | "duration" | "format" | "sample_rate" | "date_added";
 
 const COLS: { key: SortKey | null; label: string; title?: string; cls?: string }[] = [
   { key: null, label: "" },
@@ -12,16 +12,48 @@ const COLS: { key: SortKey | null; label: string; title?: string; cls?: string }
   { key: "artist", label: "Artist" },
   { key: "album", label: "Release" },
   { key: "genre", label: "Genre" },
-  { key: "label", label: "Label" },
-  { key: "tag_bpm", label: "BPM", title: "BPM from file tags, written by other software (e.g. Rekordbox, Beatport). Not analysed by this app yet.", cls: "num" },
-  { key: "tag_key", label: "Key", title: "Key from file tags, written by other software. Not analysed by this app yet.", cls: "num" },
+  { key: "bpm", label: "BPM", title: "Analysed BPM. Dimmed with ? = low confidence. Grey italic = file tag, not yet analysed.", cls: "num" },
+  { key: "key", label: "Key", title: "Analysed key (Camelot). Dimmed with ? = low confidence. Grey italic = file tag, not yet analysed.", cls: "num" },
+  { key: "energy", label: "Energy", title: "Main-section energy, 1-10, relative to your library" },
+  { key: "drive", label: "Drive", title: "Rhythmic propulsion, 1-10, relative to your library" },
   { key: "duration", label: "Time", cls: "num" },
-  { key: "format", label: "Fmt" },
   { key: "sample_rate", label: "Bit/kHz", cls: "num" },
   { key: "date_added", label: "Added", cls: "num" },
 ];
 
-export default function Library({ rev, onScan, goDashboard }: { rev: number; onScan: () => void; goDashboard: () => void }) {
+function BpmCell({ r }: { r: TrackRow }) {
+  if (r.bpm != null) {
+    const low = (r.bpm_confidence ?? 1) < 0.5;
+    const tagOff = r.tag_bpm != null && Math.abs(r.tag_bpm - r.bpm) > 0.5;
+    return (
+      <div className={"cell num" + (low ? " lowconf" : "")} title={tagOff ? `Tag says ${r.tag_bpm}` : undefined}>
+        {tagOff && <span className="mismatch">≠</span>}
+        {r.bpm.toFixed(1)}{low && "?"}
+      </div>
+    );
+  }
+  return <div className="cell num tagonly">{fmtBpm(r.tag_bpm)}</div>;
+}
+
+function KeyCell({ r }: { r: TrackRow }) {
+  if (r.key) {
+    const low = (r.key_confidence ?? 1) < 0.5;
+    return <div className={"cell num" + (low ? " lowconf" : "")} title={`${keyName(r.key)}${r.key_alt ? ` · alt ${r.key_alt} ${keyName(r.key_alt)}` : ""}`}>{r.key}{low && "?"}</div>;
+  }
+  return <div className="cell num tagonly">{r.tag_key && r.tag_key.length < 8 ? r.tag_key : ""}</div>;
+}
+
+function Meter10({ v }: { v: number | null }) {
+  if (v == null) return <div className="cell" />;
+  return (
+    <div className="cell m10" title={v.toFixed(1)}>
+      <span className="m10-bar"><span style={{ width: `${((v - 1) / 9) * 100}%` }} /></span>
+      <span className="mono">{v.toFixed(1)}</span>
+    </div>
+  );
+}
+
+export default function Library({ rev, onScan, goDashboard, onOpenDna }: { rev: number; onScan: () => void; goDashboard: () => void; onOpenDna: (id: number) => void }) {
   const [rows, setRows] = useState<TrackRow[]>([]);
   const [total, setTotal] = useState(0);
   const [q, setQ] = useState("");
@@ -134,7 +166,7 @@ export default function Library({ rev, onScan, goDashboard }: { rev: number; onS
           <div className="thead row">
             {COLS.map((c, i) => (
               <div key={i} className={"cell " + (c.cls ?? "") + (c.key ? " sortable" : "") + (sort === c.key ? " sorted" : "")} title={c.title} onClick={() => clickSort(c.key)}>
-                <span className={c.title ? "tagged" : ""}>{c.label}</span>
+                <span>{c.label}</span>
                 {sort === c.key && <span className="arrow">{desc ? "↓" : "↑"}</span>}
               </div>
             ))}
@@ -150,6 +182,7 @@ export default function Library({ rev, onScan, goDashboard }: { rev: number; onS
                     className={"row" + (r.id === selected ? " sel" : "") + (r.missing ? " missing" : "") + (r.scan_error ? " error" : "")}
                     style={{ transform: `translateY(${v.start}px)`, height: v.size }}
                     onClick={() => setSelected(r.id)}
+                    onDoubleClick={() => r.analysed && onOpenDna(r.id)}
                   >
                     <div className="cell art">{art ? <img src={art} loading="lazy" alt="" /> : <span className="noart" />}</div>
                     <div className="cell strong" title={r.title ?? r.rel_path}>
@@ -161,11 +194,11 @@ export default function Library({ rev, onScan, goDashboard }: { rev: number; onS
                     <div className="cell">{r.artist ?? <span className="faint">—</span>}</div>
                     <div className="cell dim">{r.album}</div>
                     <div className="cell dim">{r.genre}</div>
-                    <div className="cell dim">{r.label}</div>
-                    <div className="cell num tagval">{fmtBpm(r.tag_bpm)}</div>
-                    <div className="cell num tagval">{r.tag_key}</div>
+                    <BpmCell r={r} />
+                    <KeyCell r={r} />
+                    <Meter10 v={r.energy} />
+                    <Meter10 v={r.drive} />
                     <div className="cell num">{fmtDuration(r.duration)}</div>
-                    <div className="cell dim upper">{r.format}</div>
                     <div className={"cell num" + ((r.bit_depth ?? 0) >= 24 ? " hires" : " dim")}>{fmtRate(r.sample_rate, r.bit_depth)}</div>
                     <div className="cell num faint">{fmtDate(r.date_added)}</div>
                   </div>
@@ -174,9 +207,9 @@ export default function Library({ rev, onScan, goDashboard }: { rev: number; onS
             </div>
           </div>
         </div>
-        <div className="legend">BPM and Key columns show values from file tags written by other software. They are unverified; this app has not analysed them yet.</div>
+        <div className="legend">BPM · Key · Energy · Drive are analysed by this app. <span className="lowconf">dim?</span> = low confidence · <span className="mismatch">≠</span> = file tag disagrees · <span className="tagonly">grey italic</span> = file tag, not yet analysed · double-click a track for its DNA</div>
       </div>
-      <Inspector trackId={selected} onChanged={() => setLocalRev((x) => x + 1)} onClose={() => setSelected(null)} onSelect={setSelected} />
+      <Inspector trackId={selected} onChanged={() => setLocalRev((x) => x + 1)} onClose={() => setSelected(null)} onSelect={setSelected} onOpenDna={onOpenDna} />
     </div>
   );
 }

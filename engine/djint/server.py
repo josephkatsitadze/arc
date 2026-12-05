@@ -9,9 +9,11 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
+from typing import Any
+
 from pydantic import BaseModel
 
-from . import config, db, library, logs
+from . import architect, config, db, dna, explorer, library, logs, sets, userdata
 from .jobs import jobs
 
 log = logging.getLogger(__name__)
@@ -27,6 +29,7 @@ async def lifespan(_: FastAPI):
     log.info("engine %s ready, db=%s", config.ENGINE_VERSION, config.DB_PATH)
     yield
     jobs.cancel_scan()
+    jobs.cancel_analysis()
 
 
 app = FastAPI(title="DJ Intelligence engine", version=config.ENGINE_VERSION, lifespan=lifespan)
@@ -44,6 +47,11 @@ class FolderIn(BaseModel):
 
 class ScanIn(BaseModel):
     folder_ids: list[int] | None = None
+
+
+class AnalysisIn(BaseModel):
+    track_ids: list[int] | None = None
+    force: bool = False
 
 
 class OverrideIn(BaseModel):
@@ -137,6 +145,298 @@ def scan_errors():
             "SELECT id, path, scan_error FROM tracks WHERE scan_error IS NOT NULL ORDER BY path")]
 
 
+# ---- analysis ------------------------------------------------------------
+@app.post("/analysis")
+def analysis_start(body: AnalysisIn | None = None):
+    b = body or AnalysisIn()
+    if not jobs.start_analysis(b.track_ids, b.force):
+        raise HTTPException(409, "analysis is already running")
+    return jobs.analysis_status()
+
+
+@app.post("/analysis/cancel")
+def analysis_cancel():
+    jobs.cancel_analysis()
+    return jobs.analysis_status()
+
+
+@app.get("/analysis/status")
+def analysis_status():
+    return jobs.analysis_status()
+
+
+@app.post("/analysis/rescore")
+def analysis_rescore():
+    with db.session() as c:
+        return {"tracks": dna.rescore_all(c)}
+
+
+@app.get("/analysis/validation")
+def analysis_validation():
+    with db.session() as c:
+        return dna.validation(c)
+
+
+@app.get("/analysis/errors")
+def analysis_errors():
+    with db.session() as c:
+        return [dict(r) for r in c.execute(
+            "SELECT s.track_id, t.path, s.error FROM analysis_status s JOIN tracks t ON t.id=s.track_id WHERE s.status='error'")]
+
+
+@app.get("/tracks/{track_id}/dna")
+def track_dna(track_id: int):
+    with db.session() as c:
+        d = dna.track_detail(c, track_id)
+    if d is None:
+        raise HTTPException(404, "track not analysed yet")
+    return d
+
+
+@app.put("/tracks/{track_id}/analysis-override")
+def analysis_override(track_id: int, body: OverrideIn):
+    try:
+        with db.session() as c:
+            dna.set_override(c, track_id, body.field, body.value)
+            return dna.track_detail(c, track_id)
+    except ValueError as ex:
+        raise HTTPException(400, str(ex))
+
+
+# ---- library intelligence (Phase 4) ---------------------------------------
+class QueryIn(BaseModel):
+    query: dict[str, Any] = {}
+
+
+class TagIn(BaseModel):
+    name: str | None = None
+    color: str | None = None
+
+
+class TrackIdsIn(BaseModel):
+    track_ids: list[int]
+    remove: bool = False
+
+
+class CrateIn(BaseModel):
+    name: str | None = None
+    kind: str = "manual"
+    query: dict[str, Any] | None = None
+
+
+class RatingIn(BaseModel):
+    rating: int | None = None
+
+
+def _bad(fn):
+    try:
+        return fn()
+    except ValueError as ex:
+        raise HTTPException(400, str(ex))
+
+
+@app.post("/explorer/query")
+def explorer_query(body: QueryIn):
+    with db.session() as c:
+        return _bad(lambda: explorer.query(c, body.query))
+
+
+@app.get("/explorer/facets")
+def explorer_facets():
+    with db.session() as c:
+        return explorer.facets(c)
+
+
+@app.get("/explorer/map")
+def explorer_map(recompute: bool = False):
+    with db.session() as c:
+        return explorer.library_map(c, recompute)
+
+
+@app.get("/explorer/overlooked")
+def explorer_overlooked(limit: int = 60):
+    with db.session() as c:
+        return explorer.overlooked(c, limit)
+
+
+@app.get("/explorer/near-duplicates")
+def explorer_near_duplicates():
+    with db.session() as c:
+        return explorer.near_duplicates(c)
+
+
+@app.get("/models")
+def models_status():
+    from .analysis import models
+    return {"available": models.available(), "missing": models.missing(), "dir": str(models.MODEL_DIR),
+            "source": models.BASE, "licence": "CC BY-NC-SA 4.0 (personal, non-commercial use)"}
+
+
+@app.get("/tags")
+def tags_list():
+    with db.session() as c:
+        return userdata.tags(c)
+
+
+@app.post("/tags")
+def tags_create(body: TagIn):
+    with db.session() as c:
+        return _bad(lambda: userdata.create_tag(c, body.name or "", body.color))
+
+
+@app.patch("/tags/{tag_id}")
+def tags_update(tag_id: int, body: TagIn):
+    with db.session() as c:
+        _bad(lambda: userdata.update_tag(c, tag_id, body.name, body.color))
+        return userdata.tags(c)
+
+
+@app.delete("/tags/{tag_id}")
+def tags_delete(tag_id: int):
+    with db.session() as c:
+        userdata.delete_tag(c, tag_id)
+        return {"ok": True}
+
+
+@app.post("/tags/{tag_id}/tracks")
+def tags_tracks(tag_id: int, body: TrackIdsIn):
+    with db.session() as c:
+        return {"changed": _bad(lambda: userdata.tag_tracks(c, tag_id, body.track_ids, body.remove))}
+
+
+@app.get("/crates")
+def crates_list():
+    with db.session() as c:
+        return userdata.crates(c)
+
+
+@app.post("/crates")
+def crates_create(body: CrateIn):
+    with db.session() as c:
+        return _bad(lambda: userdata.create_crate(c, body.name or "", body.kind, body.query))
+
+
+@app.patch("/crates/{crate_id}")
+def crates_update(crate_id: int, body: CrateIn):
+    with db.session() as c:
+        _bad(lambda: userdata.update_crate(c, crate_id, body.name, body.query))
+        return userdata.crates(c)
+
+
+@app.delete("/crates/{crate_id}")
+def crates_delete(crate_id: int):
+    with db.session() as c:
+        userdata.delete_crate(c, crate_id)
+        return {"ok": True}
+
+
+@app.post("/crates/{crate_id}/tracks")
+def crates_tracks(crate_id: int, body: TrackIdsIn):
+    with db.session() as c:
+        return {"changed": _bad(lambda: userdata.crate_tracks(c, crate_id, body.track_ids, body.remove))}
+
+
+@app.put("/tracks/{track_id}/rating")
+def track_rating(track_id: int, body: RatingIn):
+    with db.session() as c:
+        _bad(lambda: userdata.set_rating(c, track_id, body.rating))
+        return userdata.track_user(c, track_id)
+
+
+# ---- Set Architect (Phase 5) -------------------------------------------------
+class SetIn(BaseModel):
+    name: str | None = None
+    preset: str | None = None
+    brief: dict[str, Any] | None = None
+    curves: dict[str, list[list[float]]] | None = None
+    reset_curves: list[str] | None = None
+
+
+class SlotsIn(BaseModel):
+    track_ids: list[int | None]
+
+
+def _set(c, set_id: int) -> dict:
+    try:
+        return sets.load(c, set_id)
+    except KeyError:
+        raise HTTPException(404, "set not found")
+
+
+def _set_view(c, set_id: int) -> dict:
+    s = _set(c, set_id)
+    return {**architect.describe(c, s), "analysis": architect.analyse(c, s)}
+
+
+@app.get("/set-options")
+def set_options():
+    return sets.options()
+
+
+@app.get("/sets")
+def sets_list():
+    with db.session() as c:
+        return sets.list_sets(c)
+
+
+@app.post("/sets")
+def sets_create(body: SetIn):
+    with db.session() as c:
+        sid = _bad(lambda: sets.create(c, body.name or "", body.preset, body.brief))
+        return _set_view(c, sid)
+
+
+@app.get("/sets/{set_id}")
+def sets_get(set_id: int):
+    with db.session() as c:
+        return _set_view(c, set_id)
+
+
+@app.patch("/sets/{set_id}")
+def sets_update(set_id: int, body: SetIn):
+    with db.session() as c:
+        _set(c, set_id)
+        _bad(lambda: sets.update(c, set_id, body.name, body.brief, body.curves, body.reset_curves))
+        return _set_view(c, set_id)
+
+
+@app.delete("/sets/{set_id}")
+def sets_delete(set_id: int):
+    with db.session() as c:
+        _set(c, set_id)
+        sets.delete(c, set_id)
+        return {"ok": True}
+
+
+@app.put("/sets/{set_id}/slots")
+def sets_slots(set_id: int, body: SlotsIn):
+    with db.session() as c:
+        _set(c, set_id)
+        _bad(lambda: sets.set_slots(c, set_id, body.track_ids))
+        return _set_view(c, set_id)
+
+
+@app.get("/sets/{set_id}/recommend")
+def sets_recommend(set_id: int, slot: int, limit: int = 12):
+    with db.session() as c:
+        s = _set(c, set_id)
+        return _bad(lambda: architect.recommend(c, s, slot, max(1, min(limit, 50))))
+
+
+@app.post("/client-log")
+def client_log(body: dict[str, Any]):
+    """Diagnostics from the UI (e.g. media errors inside the macOS webview), written to the engine log."""
+    log.warning("client: %s", str(body.get("message", ""))[:2000])
+    return {"ok": True}
+
+
+@app.post("/tracks/{track_id}/opened")
+def track_opened(track_id: int):
+    with db.session() as c:
+        userdata.mark_opened(c, track_id)
+        return {"ok": True}
+
+
 # ---- tracks --------------------------------------------------------------
 @app.get("/tracks")
 def tracks(q: str = "", sort: str = "artist", desc: bool = False, format: str | None = None,
@@ -181,7 +481,13 @@ def audio(track_id: int):
         r = c.execute("SELECT path FROM tracks WHERE id=?", (track_id,)).fetchone()
     if not r or not Path(r["path"]).exists():
         raise HTTPException(404, "file not found")
-    return FileResponse(r["path"])
+    ext = Path(r["path"]).suffix.lower()
+    return FileResponse(r["path"], media_type=_AUDIO_TYPES.get(ext))
+
+
+# Standard media types (WebKit, used by the macOS app, does not recognise e.g. audio/x-flac).
+_AUDIO_TYPES = {".flac": "audio/flac", ".wav": "audio/wav", ".aif": "audio/aiff", ".aiff": "audio/aiff",
+                ".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".aac": "audio/aac", ".ogg": "audio/ogg", ".opus": "audio/ogg"}
 
 
 @app.get("/artwork/{art_id}")

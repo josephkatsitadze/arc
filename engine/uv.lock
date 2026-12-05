@@ -144,7 +144,7 @@ wheels = [
 
 [[package]]
 name = "djint"
-version = "0.2.0"
+version = "0.4.0"
 source = { editable = "." }
 dependencies = [
     { name = "fastapi" },
@@ -155,11 +155,13 @@ dependencies = [
 
 [package.optional-dependencies]
 analysis = [
-    { name = "essentia" },
+    { name = "essentia-tensorflow" },
     { name = "librosa" },
     { name = "numpy" },
+    { name = "scikit-learn" },
     { name = "scipy" },
     { name = "soundfile" },
+    { name = "umap-learn" },
 ]
 
 [package.dev-dependencies]
@@ -170,14 +172,16 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "essentia", marker = "extra == 'analysis'" },
+    { name = "essentia-tensorflow", marker = "extra == 'analysis'" },
     { name = "fastapi", specifier = ">=0.115" },
     { name = "librosa", marker = "extra == 'analysis'" },
     { name = "mutagen", specifier = ">=1.47" },
     { name = "numpy", marker = "extra == 'analysis'" },
     { name = "pillow", specifier = ">=10.0" },
+    { name = "scikit-learn", marker = "extra == 'analysis'" },
     { name = "scipy", marker = "extra == 'analysis'" },
     { name = "soundfile", marker = "extra == 'analysis'" },
+    { name = "umap-learn", marker = "extra == 'analysis'" },
     { name = "uvicorn", specifier = ">=0.30" },
 ]
 provides-extras = ["analysis"]
@@ -189,7 +193,7 @@ dev = [
 ]
 
 [[package]]
-name = "essentia"
+name = "essentia-tensorflow"
 version = "2.1b6.dev1389"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
@@ -198,9 +202,9 @@ dependencies = [
     { name = "six" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ab/29/cf1d727d5142bd2c32cf6ca21849c1fab6f5e13c2a4e8ac6603e23ddc037/essentia-2.1b6.dev1389-cp312-cp312-macosx_13_0_x86_64.whl", hash = "sha256:9552bb8e4ff79135cd361a680e10fa8e6d1ef3571b8fc1d9f1314c9d8cf50b5a", size = 21946388, upload-time = "2025-07-24T21:08:08.637Z" },
-    { url = "https://files.pythonhosted.org/packages/a7/84/097c329cdbd62ff7cd4097e98e62ad2fe818c9c0d2c7aac28eb8fdc4796b/essentia-2.1b6.dev1389-cp312-cp312-macosx_15_0_arm64.whl", hash = "sha256:ca58a269185c49da232e5f4c177b566f7d248c57b113dd355af778ac0b132e6e", size = 20350841, upload-time = "2025-07-24T21:08:12.03Z" },
-    { url = "https://files.pythonhosted.org/packages/c0/24/8ed5806bb62c4d8e5bb6a83bda4d03d501465c804f6d7d2a678defb4f0e2/essentia-2.1b6.dev1389-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:5905c38da25d8ccf4259bd045e50242103a47f482b77559ec6899d4b463ca4e7", size = 13763604, upload-time = "2025-07-24T21:08:14.54Z" },
+    { url = "https://files.pythonhosted.org/packages/f7/53/365e1ffab712cfca9b54f82cedd8d3427a31e43b4f1096f8a69fd01441d5/essentia_tensorflow-2.1b6.dev1389-cp312-cp312-macosx_14_0_x86_64.whl", hash = "sha256:4d5e111d01e69a06f2cc797871c7979ac09f14ef3ae04bccf87dc9a6618fa957", size = 141387213, upload-time = "2025-07-24T21:12:25.41Z" },
+    { url = "https://files.pythonhosted.org/packages/e3/fe/ebc4759d12b49ee7bfba79086bc06b55bff5fc172b21017d81c0c5a5957c/essentia_tensorflow-2.1b6.dev1389-cp312-cp312-macosx_15_0_arm64.whl", hash = "sha256:1a9740b3edea4259e362c0718f102113b36e9034b2db5caa874c4b4a0395f785", size = 115255073, upload-time = "2025-07-24T21:12:34.694Z" },
+    { url = "https://files.pythonhosted.org/packages/0d/8e/d32e6256e1897b36c4db635102ee0a340732d49611d657af72983c79f2ed/essentia_tensorflow-2.1b6.dev1389-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:6812425191f47ac7a5c566484f86a67890d581977e4969d1af83dc2dbc1f56ee", size = 291541743, upload-time = "2025-07-24T21:12:49.987Z" },
 ]
 
 [[package]]
@@ -547,6 +551,23 @@ wheels = [
 ]
 
 [[package]]
+name = "pynndescent"
+version = "0.8.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "joblib" },
+    { name = "llvmlite" },
+    { name = "numba" },
+    { name = "numpy" },
+    { name = "scikit-learn" },
+    { name = "scipy" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/9c/a8/33322cd7e8515db5b170139fbffe40fb648f9bc1bcbbf8d89e991e50d60c/pynndescent-0.8.0.tar.gz", hash = "sha256:1b14a80c4c02b4d737cf72bcd08a518d474d870507230af6cfa875589ac1970f", size = 3175035, upload-time = "2026-12-01T00:06:39.144Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/d6/ad/d4b7a9f97a790581b1f0b299279442d8ff83792beb36cfc22043005130df/pynndescent-0.8.0-py3-none-any.whl", hash = "sha256:a6333b8c4bea053c8ee5aee20f7b54f3f0e99b1e81b86c6f65c31c6638f39a74", size = 157136, upload-time = "2026-12-01T00:06:37.636Z" },
+]
+
+[[package]]
 name = "pytest"
 version = "9.2.0"
 source = { registry = "https://pypi.org/simple" }
@@ -706,6 +727,18 @@ wheels = [
 ]
 
 [[package]]
+name = "tqdm"
+version = "4.70.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "colorama", marker = "sys_platform == 'win32'" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/0d/ea/b2a5bd54b28a324dae8211928b2d730b6547500342c7e6c6dea08bd0a485/tqdm-4.70.1.tar.gz", hash = "sha256:cefd0eca11b2a37a3aee776544d4f4ae913f02688135b5556b8788dfa474afc4", size = 171846, upload-time = "2026-09-11T07:25:16.601Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/a7/03/921a3d3c75785aca9ebfbfcabfbc3a1be12e2ab5265deb026d55a5a3f83e/tqdm-4.70.1-py3-none-any.whl", hash = "sha256:c293e525e6fef9c20e8728fd4612df02a0aa31bb5fe91ecd93e123b1b7bffa73", size = 80199, upload-time = "2026-09-11T07:25:14.599Z" },
+]
+
+[[package]]
 name = "typing-extensions"
 version = "4.16.0"
 source = { registry = "https://pypi.org/simple" }
@@ -724,6 +757,23 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/ff/50/0195198eb1d75bab716bb0a813abea4cc394bfa17a92a189f021a34859af/typing_inspection-0.4.5.tar.gz", hash = "sha256:7f16c411e7930dc79596d42ab44672a3fe5f60eb34b781a1647e7872363120c7", size = 81194, upload-time = "2026-11-04T14:13:23.774Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/de/0c/ea2544850a7c135e15033a5c7a8e7211136184b7ae63e2239d557c2b3019/typing_inspection-0.4.5-py3-none-any.whl", hash = "sha256:bc210535442b39e1bf2805e0c7a17dfd6a4ace760c84c7f7d16245d23a6b1c39", size = 14874, upload-time = "2026-11-04T14:13:22.616Z" },
+]
+
+[[package]]
+name = "umap-learn"
+version = "0.6.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numba" },
+    { name = "numpy" },
+    { name = "pynndescent" },
+    { name = "scikit-learn" },
+    { name = "scipy" },
+    { name = "tqdm" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/93/61/01c1de38a5e3b19e59afd845ca33a83bf8fe0282f250ef976b06ad153f4c/umap_learn-0.6.0.tar.gz", hash = "sha256:2f56945fdf8470efc12dc79c91d8a091a33d1e03ea3251d76e019da8e3617c38", size = 141068, upload-time = "2026-11-10T13:28:28.981Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/c8/8b/1f0f17e6515c70940974e5ca962fffdc2ea9da0093344611f9841145e6cb/umap_learn-0.6.0-py3-none-any.whl", hash = "sha256:31f0f6ab31e95463a33404b5228921d24f4314f1607c9db405446ab0fad23663", size = 136975, upload-time = "2026-11-10T13:28:27.411Z" },
 ]
 
 [[package]]

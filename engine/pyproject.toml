@@ -1,6 +1,6 @@
 [project]
 name = "djint"
-version = "0.2.0"
+version = "0.4.0"
 description = "DJ Intelligence analysis engine (local, offline)"
 requires-python = ">=3.12,<3.13"
 dependencies = [
@@ -11,8 +11,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Phase 3 analysis stack (verified arm64 wheels on macOS)
-analysis = ["essentia", "librosa", "numpy", "scipy", "soundfile"]
+# Analysis stack (verified arm64 wheels on macOS). essentia-tensorflow = Essentia + the
+# TensorFlow runtime for the pretrained models (Phase 4); it replaces the plain essentia package.
+analysis = ["essentia-tensorflow", "librosa", "numpy", "scipy", "soundfile", "scikit-learn", "umap-learn"]
 
 [dependency-groups]
 dev = ["pytest>=8", "httpx>=0.27"]
@@ -23,3 +24,6 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["djint"]
+
+[tool.pytest.ini_options]
+markers = ["slow: decodes and analyses audio (a few seconds)"]

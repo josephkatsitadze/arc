@@ -2,7 +2,13 @@
 
 A local, offline macOS app that analyses a DJ library and helps build DJ sets. Built for Apple Silicon.
 
-**Status:** Phase 2 of 8. The library foundation works: folders, recursive scanning, metadata, artwork, duplicates, manual corrections. Audio analysis (BPM, key, energy, drive, Track DNA) starts in Phase 3. Screens for later phases are in the sidebar and say clearly that they are not built yet.
+**Status:** Phase 5 of 8. Working now:
+- the library foundation (Phase 2);
+- audio analysis and Track DNA (Phase 3);
+- the Explorer, with mood and vocal detection, similarity, tags, crates, ratings, a library map and overlooked tracks (Phase 4);
+- the Set Architect: set briefs, a spine of target curves, explained track recommendations and peak/valley analysis (Phase 5).
+
+Transition Lab, Set Critic and Export are in the sidebar and say clearly that they are not built yet.
 
 Design and roadmap: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 
@@ -10,7 +16,8 @@ Design and roadmap: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 
 - **Your music files are never modified.** They are opened read-only. Edits you make are stored in the app's database as overrides on top of the file tags.
 - **Nothing leaves your Mac.** The engine listens on `127.0.0.1` only. No account, no cloud, no API key.
-- **No invented values.** BPM and key shown today come from file tags written by other software and are labelled `tag`. This app has not analysed anything yet, and it says so.
+- **No invented values.** Every BPM, key, energy, mood or vocal value is measured from the audio by this app, carries a confidence, and shows the inputs it came from. A track that has not been analysed says "not analysed". Tag BPM and key written by other software stay separate and are labelled `tag`.
+- **You have the last word.** BPM, key, energy, drive, every mood axis, vocals and style can be corrected per track; corrections are stored as overrides and always win.
 
 ## Requirements
 
@@ -28,9 +35,14 @@ Everything below is already installed on this Mac; listed for reinstalling.
 ## First-time setup
 
 ```bash
-cd dj-intelligence/engine && uv sync          # Python 3.12 venv + engine deps
-cd ../ui && npm install                       # UI + Tauri CLI
+cd dj-intelligence/engine && uv sync --all-extras   # Python 3.12 venv, engine and analysis deps
+uv run python -m djint models download              # once: the pretrained models (~34 MB)
+cd ../ui && npm install                             # UI + Tauri CLI
 ```
+
+`models download` fetches the Essentia models from essentia.upf.edu (one-time, about 34 MB) into `~/Library/Application Support/DJ Intelligence/models/`. Each file is checked against a pinned SHA-256 before it is installed. Only the model files are requested; nothing about your library is sent. After that everything runs offline.
+
+Without the models, BPM, key, loudness, structure, energy and drive still work. Mood, vocals, style, sound similarity and the map need the models.
 
 ## Run
 
@@ -62,6 +74,10 @@ cd dj-intelligence/ui && npm run dev                          # terminal 2, then
 cd dj-intelligence/engine
 uv run python -m djint add "/Users/you/Music/DJ Library"
 uv run python -m djint scan
+uv run python -m djint analyse            # both stages; incremental and resumable (--limit N, --force)
+uv run python -m djint rescore            # recompute energy/drive/mood from stored measurements
+uv run python -m djint validate           # compare detected BPM/key with the file tags
+uv run python -m djint models verify      # check model files against the pinned checksums
 uv run python -m djint stats
 uv run python -m djint duplicates
 uv run pytest -q
@@ -74,6 +90,8 @@ uv run pytest -q
 | Database | `~/Library/Application Support/DJ Intelligence/library.db` |
 | Artwork cache | `~/Library/Application Support/DJ Intelligence/artwork/` |
 | Backups | `~/Library/Application Support/DJ Intelligence/backups/` (before every migration and folder removal, and on demand) |
+| Analysis features | `~/Library/Application Support/DJ Intelligence/features/<id>.npz`, `<id>.ml.npz` |
+| Models | `~/Library/Application Support/DJ Intelligence/models/` (override with `DJINT_MODELS`) |
 | Logs | `~/Library/Logs/DJ Intelligence/engine.log` |
 
 Set `DJINT_HOME=/some/folder` to use a separate database, for example for testing.
@@ -93,6 +111,65 @@ Set `DJINT_HOME=/some/folder` to use a separate database, for example for testin
 
 Measured on this M2 Max with `~/Music/DJ Library` (1,045 files, 41 GB): first full scan 4.2 s; rescan 0.1 s; 0 unreadable after the FFmpeg fallback.
 
+## What Phase 3 does (analysis and Track DNA)
+
+- **Two analysis stages**, run in a pool of 10 worker processes:
+  - **DSP:** BPM, beat grid, key, loudness, structure, energy and drive.
+  - **Models:** sound embedding, mood, vocals and style.
+- Each stage re-runs only when its version changes or the file changes. Analysis is resumable, and progress shows on the Dashboard.
+- **BPM** comes from the beat tracker, checked against half and double time. The beat grid is aligned to the kick. A low-confidence BPM is shown with its alternatives.
+- **Key** is estimated with two key profiles. When they disagree the key is marked uncertain and the second candidate is shown.
+- **Structure:** sections (intro, groove, breakdown, build, drop, outro) snapped to 8-bar phrases, plus mix-in and mix-out points.
+- **Energy and drive (1–10)** are built from measured loudness, density, kick and low-end movement. Each is ranked against your library and explains its inputs.
+- **Track DNA screen:**
+  - waveform timeline with sections, energy, drive and a vocal lane;
+  - the 13-axis emotional-character radar, where clicking an axis shows its inputs and lets you set the value;
+  - groove and texture descriptors, technical facts, and in-app playback.
+- Measured against the file tags written by other software: BPM agrees on 190 of 200 tagged tracks (6 more within 1 BPM, 4 different). Key agrees exactly on 94 of 179, and is a fifth, parallel or relative key on 57 more.
+
+## What Phase 4 does (library intelligence)
+
+- **Explorer filters**, in any combination:
+  - text, BPM range (optionally half/double time), harmonically compatible key;
+  - energy, drive and length ranges;
+  - the 13 mood axes (high or low);
+  - vocals (instrumental, vocal samples, full vocals), style, groove, texture, genre tag;
+  - rating, and your tags (require or exclude).
+- **Sorting** by similarity, energy, drive, BPM, date added, rating, title or artist.
+- **Similarity** is not BPM-and-key matching. It combines six aspects, each ranked against your library: sound (the audio embedding), mood, groove, energy, harmony and tempo. You can re-weight any aspect, and every result says why it matched (for example "sound closer than 95 % of the library; both high on hypnotic").
+- **Mood, vocals and style** come from pretrained models, interpreted as ranks within your library, with a confidence capped at 75 % because they are models and not measurements. Vocals are classified from a per-second voice curve (instrumental, vocal samples or full vocals), which is also drawn on the timeline.
+- **Tags, crates and ratings** are stored only in this app:
+  - Tags can be added to one or many tracks.
+  - Crates are manual, or smart (a saved filter).
+- **Library map:** a 2-D projection (UMAP) of sound, mood, groove and energy. Nearby tracks share character. You can colour it by energy, drive, style, vocals or any mood axis; click a track to open its DNA, or ⌥-click to find similar tracks.
+- **Overlooked tracks:** tracks you have never opened, rated, tagged or crated here, in three groups:
+  - tracks that sound like your favourites;
+  - tracks added longest ago;
+  - sonic outliers.
+  
+  Play history arrives with the Rekordbox import in Phase 8.
+- **Near-duplicates:**
+  - *same recording*: a near-identical embedding with the same tempo and key, under a different name or encode;
+  - *versions*: same artist and title once mix suffixes are stripped, each group with a measured verdict (same recording, different mixes, or same title but different audio).
+  
+  Nothing is ever deleted.
+
+## What Phase 5 does (Set Architect)
+
+- **Briefs and presets.** Nine presets (Dark & Hypnotic, Deep & Emotional, Energetic & Driving, Progressive Journey, Peak-Time Techno, Underground Groovy, Melodic & Cinematic, Warm-Up, Closing Set) fill in the brief. Every value stays editable: duration, number of tracks, styles, BPM range and start/end, energy start/peak/end, drive profile, emotional direction, atmosphere (want/avoid), vocals, breakdowns, structure, number of peaks, and the narrative stages.
+- **Spine.** Target energy, drive and emotional-intensity curves plus BPM, generated from the brief. Drag points to draw your own curve; reset returns to the brief. Placed tracks are drawn over the targets, with peaks, valleys and transition marks.
+- **Recommendations, never auto-fill.** Click a position to get candidates scored on ten criteria (character, energy, drive, emotion, groove, BPM, harmony, texture, structure, narrative). Each comes with the reasons it fits and the problems it has, plus alternatives in other directions. Nothing is placed until you place it.
+- **Peak and valley analysis.** Flags early peaks, energy that stays high too long, missing contrast, too many dips, valleys that build anticipation, a repetitive second half, a disconnected closing, abrupt changes and key clashes. An unfinished set is judged so far: the ending is only judged once the last position is filled.
+- Sets are stored in the app database (migration 0004). Your music files are not touched.
+
 ## Licences
 
-Phase 2 uses FastAPI and Uvicorn (MIT/BSD), mutagen (GPL-2.0+), Pillow (HPND), React (MIT), Tauri (MIT/Apache-2.0) and TanStack Virtual (MIT). Phase 3 adds **Essentia (AGPL-3.0)**; see the licensing section of the architecture document before ever distributing the app.
+Phase 2 uses FastAPI and Uvicorn (MIT/BSD), mutagen (GPL-2.0+), Pillow (HPND), React (MIT), Tauri (MIT/Apache-2.0) and TanStack Virtual (MIT).
+
+Phase 3 adds:
+- **Essentia and essentia-tensorflow (AGPL-3.0)**;
+- librosa (ISC), NumPy and SciPy (BSD), soundfile (BSD).
+
+Phase 4 adds scikit-learn (BSD) and umap-learn (BSD).
+
+The **pretrained models (MTG, CC BY-NC-SA 4.0)** are for personal, non-commercial use. See the licensing section of the architecture document before ever distributing the app.

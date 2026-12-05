@@ -1,4 +1,4 @@
-# DJ Intelligence — Phase 1 Architecture
+# DJ Intelligence — Architecture
 
 Status: Phase 1 (architecture) done · Phase 2 (desktop foundation) built · Phases 3–8 planned.
 
@@ -37,7 +37,10 @@ Each library was test-installed into a Python 3.12 environment on this Mac befor
 | **mutagen 1.48** | GPL-2.0+ | pure Python | tag reading (FLAC/MP3/AIFF/WAV/M4A), embedded artwork | **Phase 2 metadata** |
 | **soundfile / libsndfile** | BSD / LGPL | ✅ | fast FLAC/WAV/AIFF decode | Phase 3 decode |
 | **FFmpeg** (Homebrew) | LGPL/GPL build | ✅ installed | decode fallback (MP3/M4A/odd FLAC), transition preview rendering | Called as a subprocess, never linked |
-| **Chromaprint (`fpcalc`)** | LGPL-2.1 | via Homebrew | acoustic fingerprint for near-duplicate recordings | Phase 4 |
+| **Chromaprint (`fpcalc`)** | LGPL-2.1 | via Homebrew | acoustic fingerprint for near-duplicate recordings | **Not used** (Phase 4): the discogs-effnet embedding already identifies the same recording (cosine ≥ 0.985 plus same tempo and key), with no extra dependency |
+| **essentia-tensorflow 2.1b6** | AGPL-3.0 | ✅ | runs the MTG models on CPU | Phase 3b/4 |
+| **MTG pretrained models** | **CC BY-NC-SA 4.0** | n/a | discogs-effnet embedding + heads; msd-musicnn → DEAM valence/arousal | Downloaded once on request, SHA-256 pinned |
+| **scikit-learn, umap-learn** | BSD | ✅ | PCA and UMAP for the library map | Phase 4 |
 | aubio | GPL-3.0 | build from source | onset/tempo | **Not chosen**: Essentia and librosa already cover it |
 | madmom | BSD code, **models CC BY-NC-SA** | fragile on Py ≥3.10 | excellent downbeat tracking | **Optional, later**: its models are non-commercial, so it stays an opt-in plugin |
 | pyrekordbox | MIT | pure Python | read Rekordbox 6/7 `master.db` (SQLCipher) and `rekordbox.xml` | Phase 8, **read-only** |
@@ -119,7 +122,30 @@ Identity rules:
 * `audio_md5` = the MD5 of the decoded audio that FLAC stores in its STREAMINFO block. Two FLACs with identical audio but different tags or filenames are an **exact duplicate recording**. Near-duplicates (same recording, different encode or format) need acoustic fingerprints (Phase 4).
 * Change detection = `(file_size, file_mtime)`. Unchanged files are skipped, so a rescan of 1,000 unchanged tracks takes about a second, and an interrupted scan simply resumes.
 
-### Designed for later phases (not created yet)
+### Implemented in migrations 0002 (Phase 3), 0003 (Phase 4) and 0004 (Phase 5)
+
+```
+track_analysis     measured DSP values: bpm (+ alternatives, confidence), beat grid, grid_shift_ms,
+                   key (+ 2nd profile, strength), loudness, band shares, groove measurements
+                   (swing, syncopation, offbeat, kick_coverage, pulse clarity…)
+track_segments     sections with energy/drive, phrase-aligned
+track_cues         mix-in / mix-out candidates
+track_dna          energy, drive, groove/texture labels, mood_json (13 axes, each
+                   {value, confidence, inputs}), vocal_json, style_json, vocal_class, style_primary
+track_ml           raw model outputs: voice curve stats, mood heads, DEAM valence/arousal,
+                   moodtheme tags, Discogs styles (top 8)
+analysis_overrides your corrections: bpm, key, energy, drive, mood:<axis>, vocal, style; they always win
+calibration        library-wide cached data (percentile tables, the library map)
+track_user         rating 0–5, opened_count, last_opened_at
+crates             manual or smart (query_json); crate_tracks
+sets               name, preset, brief_json (the whole brief incl. stages), curves_json
+                   (your drawn target curves; NULL = generated from the brief)
+set_slots          set_id, idx, track_id NULL (empty position), locked, note
+```
+
+Large arrays (waveform, curves, voice curve, embeddings) live in `features/<id>.npz` and `<id>.ml.npz`, not in SQLite.
+
+### Still designed for later phases (not created yet)
 
 ```
 track_analysis   track_id PK, engine_version, analyzed_at,
@@ -139,10 +165,6 @@ track_dna        track_id PK, model_version,
                  genre_primary, genre_secondary_json, embedding_blob (for similarity),
                  confidence_json
 dna_overrides    track_id, field, value, updated_at       ← your corrections = calibration data
-sets             id, name, brief_json, created_at, updated_at
-set_slots        set_id, position, track_id NULL, stage, target_energy, target_drive,
-                 target_mood_json, locked, notes, mix_in_s, mix_out_s
-set_curves       set_id, kind, points_json          ← user-drawn target curves
 transitions      from_track, to_track, score, breakdown_json, explanation, user_rating
 rekordbox_links  track_id, rb_content_id, rb_path, imported_at   (read-only mirror)
 ```
@@ -204,7 +226,58 @@ Each stage writes `analysis_status(track_id, stage)`, so analysis is **resumable
 | Energy / drive | Derived; meaningful *relatively* inside your library and improved by your corrections |
 | Mood axes (darkness etc.) | The weakest layer. Pretrained mood models were trained on pop/rock tagging; expect them to need calibration from your edits. |
 
+### As built (Phases 3, 3b and 4)
+
+**Grid alignment.**
+- The kick envelope is the low-passed signal (below 110 Hz) in true 1 ms bins.
+- A kick counts when there is a dip and then a rise of more than 7 dB within −15…+90 ms of a beat, since the sub body of a kick arrives late.
+- The grid is shifted by ½ or ±¼ beat only when:
+  - kick coverage improves by at least 0.25 and at least 1.5×; and
+  - an independent median-rise check agrees.
+- This fixed every real mis-shift found in validation without moving correct grids.
+
+**Model stage.** It decodes at 16 kHz in 16 s chunks and runs, on about 1 s patches:
+- the discogs-effnet embedding (1280-d), and from it the genre-400, voice/instrumental, gender, moodtheme (56 tags), five mood, bright/dark, timbre, danceability, approachability and engagement heads;
+- msd-musicnn into DEAM, for valence and arousal.
+
+Two heads were dropped after testing:
+- `nsynth_acoustic_electronic` gave outputs identical to `timbre`;
+- `tonal_atonal` did not separate tracks in this library, so measured key strength is used instead.
+
+**Mood axes.** Each of the 13 axes is a weighted mean of its inputs, each input converted to a percentile within your library. The composite is re-ranked to 1–10.
+- Inputs mix model outputs and measurements; for example, darkness = dark timbre, NSynth dark, the dark moodtheme tag and inverse valence.
+- Confidence = 0.75 × (0.35 + 0.65 × agreement between the inputs). It is capped at 0.75 because these are model interpretations.
+- Every axis stores its inputs, which Track DNA shows.
+
+**Vocals.** The voice curve is median-smoothed over 5 patches, then classified:
+- instrumental: under 6 % voiced, no run of 8 s or more;
+- full vocals: at least 30 % voiced, with a run of 16 s or more;
+- otherwise vocal samples.
+
+**Similarity (Explorer).**
+- Six aspects are each converted to a rank against the whole library, then weighted: sound (cosine of standardised embeddings), mood, groove, energy, harmony (Camelot relation) and tempo (with half/double).
+- Default weights: sound .40, mood .20, groove .20, energy .10, harmony .05, tempo .05.
+- The explanation quotes the strongest aspects and the axes both tracks share.
+
+**Library map.** UMAP runs over the PCA-24 embedding, the mood axes, groove and energy/drive.
+- It runs in a separate process, one at a time, and is cached.
+- While analysis adds tracks, the last map is served until the library has grown by more than 10 %, and the UI says how many tracks are not on it yet.
+
+**Index.** The Explorer keeps an in-memory index rebuilt when a cheap DB signature changes (counts and latest timestamps of the analysis, model, DNA, override, tag, crate and user tables).
+
+**Performance on the M2 Max, 10 workers:**
+- DSP stage: 945 s for 1,045 tracks.
+- Model stage: about 3.6 s per track alone, ~12.6 s per track per worker under full load.
+- A full first analysis of both stages takes about an hour.
+- With TensorFlow limited to one thread per worker it was slower, so the default thread pool is kept.
+
 ---
+
+### As built (Phase 5)
+
+* **Target curves.** A floor drifts from the brief's start to end energy; each stage (intro, development, build, peak, release, plateau, resolution) places its start and end between that floor and the peak. Peak levels are normalised so the highest peak reaches the brief's peak intensity; the breakdowns setting deepens releases. Drive follows one of four profiles; BPM is linear from start to end. A curve you draw replaces the generated one until you reset it.
+* **Recommendations** score each candidate for a position on character, energy, drive, emotion, groove, BPM, harmony, texture, structure and narrative (weights in `architect.WEIGHTS`), averaged over the criteria that can be judged. Avoided atmospheres cost 15 %. Copies of placed tracks are excluded by name and by embedding similarity. Each candidate carries reasons and problems in plain language; six "other directions" offer alternatives (more energy, gentler, darker, brighter, deeper, a change of sound). Nothing is placed automatically.
+* **Analysis** finds peaks and valleys by prominence and reports early peaks, long high plateaus the brief did not ask for, missing contrast, too many dips or long breakdowns, valleys that build anticipation (or lead nowhere), a repetitive second half (embedding coherence), a disconnected or abrupt ending, and abrupt energy/tempo/key steps, plus a verdict per narrative stage. An unfinished set is judged so far: the ending only once the last position is filled.
 
 ## 6. Application structure
 
@@ -215,14 +288,20 @@ dj-intelligence/
     djint/
       config.py               paths, constants
       db.py                   connection, migrations, backups
-      migrations/0001_init.sql
+      migrations/             0001_init … 0004_sets
       scanner.py              folder walk, change detection, metadata, artwork, duplicates
-      jobs.py                 background job runner (scan now; analysis in Phase 3)
+      jobs.py                 background job runner
       server.py               FastAPI endpoints
-      cli.py                  `python -m djint scan <folder>` etc.
-      analysis/               (Phase 3) measurement backends
-      dna/                    (Phase 3–4) interpretation
-      sets/                   (Phase 5–7) architect, transitions, critic
+      __main__.py             CLI: serve, scan, analyse, rescore, validate, models …
+      analysis/               analyzer.py (DSP), ml.py (models), models.py (download/verify),
+                              runner.py (process pool, stages), keys.py
+      dna.py                  energy/drive/groove/texture interpretation, overrides, validation
+      mood.py                 13 mood axes, vocal class, style
+      explorer.py             filters, similarity, map, overlooked, near-duplicates
+      userdata.py             tags, crates, ratings
+      sets.py                 set briefs, presets, stages, target curves, slot storage
+      architect.py            recommendations (10 criteria, reasons, problems), peak/valley analysis
+      (Phase 6–7)             transitions, critic
       export/                 (Phase 8) rekordbox xml, m3u8, USB prep
     tests/
   ui/                         ← React + TS (Vite)
@@ -237,9 +316,9 @@ dj-intelligence/
 
 1. **Dashboard**: folders, scan progress, library health (formats, sample rates, errors, duplicates, analysis coverage)
 2. **Library**: dense, virtualised track table; search, sort, filter; detail inspector with editable metadata
-3. **Track DNA**: per-track profile, waveform, structure, radar *(Phase 3)*
-4. **Explorer**: multi-axis filters, similarity, library map, overlooked tracks *(Phase 4)*
-5. **Set Architect**: brief, spine canvas, curves, slot recommendations *(Phase 5)*
+3. **Track DNA**: per-track profile, waveform, structure, radar ✅
+4. **Explorer**: multi-axis filters, similarity, library map, overlooked tracks, near-duplicates ✅
+5. **Set Architect**: brief, spine canvas, curves, slot recommendations, peak/valley analysis ✅
 6. **Transition Lab**: pair scoring and real two-deck audio preview *(Phase 6)*
 7. **Set Critic** *(Phase 7)*
 8. **Export**: Rekordbox XML, M3U8, USB *(Phase 8)*
@@ -256,7 +335,7 @@ Screens that are not built yet are visible in the navigation but say clearly tha
 | Essentia AGPL | Blocks closed-source distribution | Backend interface; permissive fallback path documented |
 | Rekordbox 7 `master.db` is SQLCipher-encrypted and undocumented | Direct DB access is fragile and risky | **Read-only** via pyrekordbox for import; **write only via `rekordbox.xml`** (the documented import path). Never write to master.db. |
 | Cue/beatgrid export compatibility | Grids may be offset in Rekordbox | XML `TEMPO`/`POSITION_MARK` supported; verify against your real library before claiming it works; default to letting Rekordbox analyse the grid |
-| Analysis time | 1,000 tracks × ~6 min audio | Estimate ~1–2 s/track/core for Stage A+B on M2 Max, so ~3–5 min for your library on 10 workers. Mood models (TF on CPU) add ~2–4 s/track. |
+| Analysis time | 1,000 tracks × ~6 min audio | Measured: DSP ~16 min and models ~40 min for 1,045 tracks on 10 workers (the original estimate of 3–5 min was too optimistic). Analysis is incremental, so this is a one-time cost; later additions take seconds per track. |
 | TensorFlow on Apple Silicon for Essentia-TF models | Wheel availability varies | Mood models are optional; ONNX export of the same models is the fallback (onnxruntime has native arm64 + CoreML) |
 | Transition preview needs real-time time-stretching | Hard in a browser | Phase 6: render the preview offline in the engine (Rubber Band for tempo match, EQ via SciPy biquads), then stream the rendered audio, so it is real audio and not a waveform mock-up. Interactive crossfader via Web Audio on two pre-stretched buffers. |
 | Python packaging for a `.app` | Shipping Python is fiddly | Dev mode: Tauri launches `engine/.venv`. Phase 8: freeze the engine with PyInstaller as a Tauri sidecar, sign/notarise. |
@@ -269,9 +348,9 @@ Screens that are not built yet are visible in the navigation but say clearly tha
 |---|---|---|
 | 1 ✅ | This document | — |
 | 2 ✅ | Tauri app, folders, recursive scan, metadata, artwork, SQLite, library view, overrides, exact duplicates, resumable incremental scans | Scan of `~/Music/DJ Library` (1,040 files) completes; rescan is incremental; no file touched |
-| 3 | Essentia/librosa analysis workers; BPM/key/loudness/waveform; energy & drive curves; structure; Track DNA screen with confidence & editing | Detected BPM/key compared against your Rekordbox values on 100 tracks; disagreements reviewed |
-| 4 | Explorer filters, similarity, custom tags, library map (UMAP of DNA), fingerprint near-duplicates, overlooked tracks | — |
-| 5 | Set briefs, presets, spine canvas, curves, slot recommendations with explanations, peak/valley checks | — |
+| 3 ✅ | Essentia/librosa analysis workers; BPM/key/loudness/waveform; energy & drive curves; structure; Track DNA screen with confidence & editing | Against file tags: BPM 190/200 equal (+6 within 1 BPM); key 94/179 exact, +57 fifth/parallel/relative. Disagreements reviewed in the Dashboard validation panel |
+| 4 ✅ | Explorer filters, similarity, custom tags, crates, ratings, library map (UMAP), near-duplicates (embedding-based instead of Chromaprint), overlooked tracks; model stage for mood/vocals/style | 12 tests with known inputs; checked in the app on the real library |
+| 5 ✅ | Set briefs, 9 presets, spine canvas with editable target curves, slot recommendations with reasons/problems and alternative directions, peak/valley and narrative analysis | 12 tests on a synthetic library with known values; built and checked in the app on the real library |
 | 6 | Transition scoring + explanations; offline-rendered two-track preview with EQ/bass swap | — |
 | 7 | Set Critic (rule-based analysis + optional local-LLM prose) | — |
 | 8 | Rekordbox XML export/import, M3U8, USB prep, signed `.app`, recovery tests | Import XML into a **copy** of your Rekordbox library |

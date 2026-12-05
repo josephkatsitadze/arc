@@ -1,16 +1,20 @@
 import { useEffect, useState } from "react";
-import { api, DupGroup, Folder, pickFolder, ScanRun, ScanStatus, Stats } from "../api";
+import { AnalysisStatus, api, DupGroup, Folder, pickFolder, ScanRun, ScanStatus, Stats, Validation } from "../api";
 import { fmtBytes, fmtDuration, fmtHours, fmtRate } from "../format";
 
 interface Props {
   scan: ScanStatus | null;
+  analysis: AnalysisStatus | null;
+  onAnalyse: (force?: boolean) => void;
   rev: number;
   onScan: (ids?: number[]) => void;
   onChanged: () => void;
   onOpenLibrary: () => void;
 }
 
-export default function Dashboard({ scan, rev, onScan, onChanged, onOpenLibrary }: Props) {
+export default function Dashboard({ scan, analysis, onAnalyse, rev, onScan, onChanged, onOpenLibrary }: Props) {
+  const [valid, setValid] = useState<Validation | null>(null);
+  const [showValid, setShowValid] = useState(false);
   const [folders, setFolders] = useState<Folder[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
   const [dups, setDups] = useState<DupGroup[] | null>(null);
@@ -26,6 +30,7 @@ export default function Dashboard({ scan, rev, onScan, onChanged, onOpenLibrary 
     api.duplicates().then((d) => setDups(d.groups));
     api.scanHistory().then(setHistory);
     api.scanErrors().then(setErrors);
+    api.validation().then(setValid);
   }, [rev, localRev]);
 
   const refresh = () => {
@@ -66,7 +71,7 @@ export default function Dashboard({ scan, rev, onScan, onChanged, onOpenLibrary 
           <Figure n={stats.tracks.toLocaleString()} label="tracks" onClick={onOpenLibrary} />
           <Figure n={fmtHours(stats.total_duration_s)} label="of music" />
           <Figure n={fmtBytes(stats.total_bytes)} label="on disk" />
-          <Figure n={`${stats.analysed}`} label="analysed" note="Phase 3" />
+          <Figure n={`${stats.analysed}`} label="analysed" warn={stats.analysis_errors > 0} />
           <Figure n={`${dups?.length ?? "…"}`} label="duplicate groups" />
           <Figure n={`${stats.errors}`} label="unreadable" warn={stats.errors > 0} />
         </div>
@@ -137,7 +142,7 @@ export default function Dashboard({ scan, rev, onScan, onChanged, onOpenLibrary 
             <Meter label="Artist tag" n={stats.tracks - stats.without_artist} of={stats.tracks} />
             <Meter label="BPM tag (unverified)" n={stats.with_tag_bpm} of={stats.tracks} />
             <Meter label="Key tag (unverified)" n={stats.with_tag_key} of={stats.tracks} />
-            <Meter label="Analysed by DJ Intelligence" n={stats.analysed} of={stats.tracks} note="Phase 3" />
+            <Meter label="Analysed by DJ Intelligence" n={stats.analysed} of={stats.tracks} />
             <div className="split">
               <div>
                 <h4>Formats</h4>
@@ -159,6 +164,69 @@ export default function Dashboard({ scan, rev, onScan, onChanged, onOpenLibrary 
           </section>
         )}
       </div>
+
+      {stats && stats.tracks > 0 && (
+        <section className="panel">
+          <div className="panel-head">
+            <h2>Audio analysis</h2>
+            <span className="dim small">BPM · beat grid · key · loudness · energy · drive · groove · structure · mix points</span>
+            <div className="actions">
+              {analysis?.busy ? (
+                <button className="btn ghost small" onClick={() => api.cancelAnalysis()}>Stop after current tracks</button>
+              ) : (
+                <>
+                  <button className="btn primary" onClick={() => onAnalyse(false)} disabled={stats.analysed >= stats.tracks}>
+                    {stats.analysed ? `Analyse ${stats.tracks - stats.analysed} remaining` : "Analyse library"}
+                  </button>
+                  {stats.analysed > 0 && <button className="btn ghost small" onClick={() => confirm("Re-analyse every track? This takes several minutes.") && onAnalyse(true)}>Re-analyse all</button>}
+                </>
+              )}
+            </div>
+          </div>
+          {analysis && analysis.state !== "idle" && (
+            <div className={"scan-box" + (analysis.busy ? " live" : "")}>
+              <div className="scan-line">
+                <span className="mono upper">{analysis.state}</span>
+                <span className="mono">{analysis.done} / {analysis.total}</span>
+                <span className="mono faint">{analysis.workers} cores{analysis.avg_seconds ? ` · ${analysis.avg_seconds}s per track per core` : ""}</span>
+                {analysis.eta_s != null && analysis.busy && <span className="mono faint">~{Math.ceil(analysis.eta_s / 60)} min left</span>}
+                <span className={"mono" + (analysis.errors ? " err" : " faint")}>errors {analysis.errors}</span>
+              </div>
+              <div className="bar big"><div style={{ width: `${analysis.total ? (100 * analysis.done) / analysis.total : 100}%` }} /></div>
+              {analysis.busy && analysis.current && <div className="faint small mono ellipsis">{analysis.current}</div>}
+              {analysis.message && <div className="notice err">{analysis.message}</div>}
+            </div>
+          )}
+          <p className="faint small">Runs on {analysis?.workers || "all but two"} CPU cores, entirely on this Mac. Files are read-only. Energy and Drive are relative to your library and are re-calibrated after every run.</p>
+          {valid && (valid.bpm.compared > 0 || valid.key.compared > 0) && (
+            <>
+              <h4>Check against your existing tags <span className="faint">· tags written by Rekordbox / Beatport / Mixed In Key</span></h4>
+              <div className="split">
+                <div>
+                  <div className="kvrow mono small"><span>BPM compared</span><span>{valid.bpm.compared}</span></div>
+                  {Object.entries(valid.bpm.categories).map(([k, v]) => <div key={k} className="kvrow mono small"><span>{k}</span><span className="dim">{v} · {Math.round((100 * v) / valid.bpm.compared)}%</span></div>)}
+                </div>
+                <div>
+                  <div className="kvrow mono small"><span>Key compared</span><span>{valid.key.compared}</span></div>
+                  {Object.entries(valid.key.categories).map(([k, v]) => <div key={k} className="kvrow mono small"><span>{k}</span><span className="dim">{v} · {Math.round((100 * v) / valid.key.compared)}%</span></div>)}
+                </div>
+              </div>
+              <button className="btn ghost small" style={{ marginTop: 10 }} onClick={() => setShowValid(!showValid)}>{showValid ? "Hide" : "Show"} disagreements</button>
+              {showValid && (
+                <div className="dups">
+                  <table className="valid-table mono small">
+                    <tbody>
+                      {valid.bpm.disagreements.map((r) => <tr key={"b" + r.id}><td>BPM</td><td className="ellipsis">{r.file}</td><td>tag {r.tag}</td><td>analysed {r.analysed}</td><td className="dim">{r.category}</td></tr>)}
+                      {valid.key.disagreements.map((r) => <tr key={"k" + r.id}><td>Key</td><td className="ellipsis">{r.file}</td><td>tag {r.tag}</td><td>analysed {r.analysed}{r.alt ? ` / ${r.alt}` : ""}</td><td className="dim">{r.relation}</td></tr>)}
+                    </tbody>
+                  </table>
+                  <p className="faint small">A disagreement isn't automatically an analysis error: tags are often wrong too. Listen, then correct whichever is wrong in Track DNA.</p>
+                </div>
+              )}
+            </>
+          )}
+        </section>
+      )}
 
       {dups && dups.length > 0 && (
         <section className="panel">

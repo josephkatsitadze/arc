@@ -35,6 +35,129 @@ export interface TrackRow {
   override_count: number;
   rel_path: string;
   folder_id: number;
+  bpm: number | null;
+  key: string | null;
+  energy: number | null;
+  drive: number | null;
+  bpm_confidence: number | null;
+  key_confidence: number | null;
+  key_alt: string | null;
+  lufs: number | null;
+  analysed: number;
+  analysis_override_count: number;
+}
+
+export interface AnalysisStatus {
+  busy: boolean;
+  state: string;
+  total: number;
+  done: number;
+  errors: number;
+  workers: number;
+  current: string;
+  avg_seconds: number | null;
+  elapsed_s?: number;
+  eta_s?: number;
+  message: string;
+}
+
+export interface Segment { idx: number; start: number; end: number; start_bar: number; bars: number; label: string; energy: number; drive: number; kick: number }
+export interface Cue { kind: "mix_in" | "mix_out"; time: number; bar: number; note: string }
+export interface Labelled { label: string; basis: string }
+
+export interface TrackDNA {
+  analysis: {
+    bpm: number; bpm_raw: number; bpm_confidence: number; bpm_half: number; bpm_double: number;
+    grid_jitter_ms: number; grid_shift_ms: number | null; grid_coverage: number; tempo_stable: number; tempo_drift: number | null;
+    first_beat: number; downbeat_confidence: number;
+    key: string | null; key_name: string | null; key_strength: number; key_confidence: number;
+    key_alt: string | null; key_alt_name: string | null; key_agreement: string | null;
+    lufs: number; lra: number; peak_db: number; duration: number; n_bars: number;
+    analyzed_at: string; analysis_version: string; seconds: number;
+  };
+  dna?: {
+    energy: number; energy_avg: number; energy_peak: number; energy_intro: number; energy_outro: number; energy_range: number;
+    drive: number; model_version: string;
+    groove: { labels: Labelled[]; swing: number | null; swing_spread: number | null; kick_coverage: number; pulse_clarity: number; bass_fill: number; onset_rate: number; offbeat: number; syncopation: number; percentiles: Record<string, number | null> };
+    texture: { labels: Labelled[]; brightness: number | null; low_weight: number | null; dynamics: number | null; lufs: number; lra: number };
+    components: { drive: Record<string, number>; drive_weights: Record<string, number>; energy_weights: Record<string, number> };
+    confidence: { energy: string; drive: string; structure: string; downbeat: number; calibration_tracks: number; note: string };
+    mood: Record<string, MoodAxis> | null; vocal: VocalInfo | null; style: StyleInfo | null;
+  };
+  segments: Segment[];
+  cues: Cue[];
+  overrides: Record<string, string>;
+  curves?: { bar_t: number[]; kick: number[]; loud: number[]; energy?: number[]; drive?: number[] };
+  waveform?: { fps: number; n: number; low: string; mid: string; high: string };
+  grid?: { first: number; period: number };
+  user?: TrackUser;
+  ml?: MlInfo;
+}
+
+export interface MoodInput { input: string; inverted: boolean; weight: number; value: number; percentile: number }
+export interface MoodAxis { value: number; confidence: number; inputs: MoodInput[] }
+export interface VocalInfo { class: string | null; confidence: number; fraction: number | null; longest_s: number | null; female: number | null; basis: string }
+export interface StyleInfo {
+  primary: string; primary_parent: string; primary_p: number; confidence: number; basis: string;
+  secondary: { style: string; parent: string; p: number }[];
+  candidates: { style: string; parent: string; p: number }[];
+}
+export interface MlInfo {
+  ml_version: string; seconds: number; voice_fraction: number; voice_longest_s: number; voice_female: number | null;
+  aggressive: number; sad: number; happy: number; relaxed: number; party: number; dark_timbre: number; dark_nsynth: number;
+  danceability: number; approachability: number; engagement: number; valence: number; arousal: number;
+  moodtheme_top: [string, number][]; styles: [string, number][];
+  voice_curve: { hop_s: number; values: number[] } | null;
+}
+export interface Tag { id: number; name: string; color: string; count?: number }
+export interface Crate { id: number; name: string; kind: "manual" | "smart"; query: ExplorerQuery | null; count: number }
+export interface TrackUser { rating: number | null; opened_count: number; tags: Tag[]; crates: { id: number; name: string }[] }
+
+export type Range = [number | null, number | null];
+export interface ExplorerQuery {
+  text?: string; bpm?: Range; bpm_halfdouble?: boolean; keys?: string[]; key_compatible?: string;
+  energy?: Range; drive?: Range; duration?: Range; moods?: Record<string, Range>;
+  genres?: string[]; styles?: string[]; groove?: string[]; texture?: string[]; vocal?: string[];
+  tags_all?: number[]; tags_any?: number[]; tags_none?: number[]; crate?: number; rating_min?: number;
+  analysed_only?: boolean; similar_to?: number; weights?: Record<string, number>;
+  sort?: string; desc?: boolean; limit?: number;
+}
+export interface ExplorerTrack {
+  id: number; title: string | null; artist: string | null; album: string | null; genre: string | null; label: string | null;
+  duration: number | null; date_added: string; artwork_id: number | null; bpm: number | null; key: string | null;
+  energy: number | null; drive: number | null; bpm_confidence: number | null; key_confidence: number | null; analysed: number;
+  groove_labels: string[]; texture_labels: string[]; moods: Record<string, number>; vocal_class: string | null;
+  vocal_fraction: number | null; style_primary: string | null; styles: string[]; tags: number[]; crates: number[];
+  rating: number | null; opened_count: number; has_ml: boolean;
+  similarity?: number; aspects?: Record<string, number | null>; why?: string[];
+}
+export interface ExplorerResult {
+  total: number; tracks: ExplorerTrack[]; with_models: number; library: number;
+  similarity?: { seed: number; weights: Record<string, number>; missing_aspects: string[]; aspect_labels: Record<string, string> };
+}
+export interface Facet { value: string; count: number }
+export interface Facets {
+  groove: Facet[]; texture: Facet[]; vocal: Facet[]; styles: Facet[]; genres: Facet[]; keys: Facet[];
+  axes: { id: string; label: string }[]; aspects: { id: string; label: string; default: number }[];
+  bpm_range: [number, number] | null; duration_range: [number, number] | null;
+  library: number; with_models: number; with_mood: number;
+}
+export interface MapPoint {
+  id: number; x: number; y: number; title: string | null; artist: string | null; bpm: number | null; key: string | null;
+  energy: number | null; drive: number | null; style: string | null; vocal: string | null; moods: Record<string, number>; artwork_id: number | null;
+}
+export interface BriefTrack {
+  id: number; title: string | null; artist: string | null; bpm: number | null; key: string | null; energy: number | null;
+  drive: number | null; artwork_id: number | null; style_primary: string | null; vocal_class: string | null;
+  date_added: string; duration: number | null; because?: string; score?: number; path?: string;
+}
+export interface Overlooked { touched: number; loved: number; note: string; groups: { id: string; title: string; basis: string; tracks: BriefTrack[] }[] }
+export interface NearDupGroup { kind: "versions" | "same audio"; basis: string; similarity?: number; verdict?: string; tracks: BriefTrack[] }
+
+export interface Validation {
+  tracks_analysed: number;
+  bpm: { compared: number; categories: Record<string, number>; disagreements: { id: number; file: string; tag: number; analysed: number; confidence: number; category: string }[] };
+  key: { compared: number; categories: Record<string, number>; disagreements: { id: number; file: string; tag: string; analysed: string; alt: string | null; confidence: number; relation: string }[] };
 }
 
 export interface TrackDetail {
@@ -112,6 +235,7 @@ export interface Stats {
   with_tag_key: number;
   without_artist: number;
   analysed: number;
+  analysis_errors: number;
   formats: { format: string; n: number }[];
   resolutions: { sample_rate: number; bit_depth: number | null; n: number }[];
   genres: { genre: string; n: number }[];
@@ -153,7 +277,64 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
   return r.json() as Promise<T>;
 }
 
+
+// ---- Set Architect (Phase 5) ----
+export type Pt = [number, number];
+export interface Stage { kind: string; label: string; length: number; level: number }
+export interface Span extends Stage { t0: number; t1: number; goal: string }
+export interface Brief {
+  duration_min: number; target_tracks: number; styles: string[]; styles_strict: boolean;
+  bpm_range: [number, number]; bpm_start: number; bpm_end: number;
+  energy_start: number; peak_intensity: number; energy_end: number;
+  drive_profile: string; direction: string; atmosphere: string[]; avoid: string[]; vocals: string;
+  structure: string; n_peaks: number; breakdowns: string; narrative: string; stages: Stage[];
+}
+export type CurveName = "energy" | "drive" | "intensity" | "bpm";
+export interface SetTrack {
+  id: number; title: string | null; artist: string | null; bpm: number | null; key: string | null; energy: number | null;
+  drive: number | null; intensity: number | null; moods: Record<string, number>; vocal_class: string | null;
+  style_primary: string | null; duration: number | null; artwork_id: number | null; groove_labels: string[]; texture_labels: string[];
+}
+export interface SlotTarget {
+  t: number; energy: number | null; drive: number | null; intensity: number | null; bpm: number | null; minute: number;
+  stage: { kind: string; label: string; goal: string }; moods: Record<string, number>;
+}
+export interface Slot {
+  idx: number; track_id: number | null; locked: number; note: string | null; target: SlotTarget; track: SetTrack | null;
+  step: { bpm_pct: number | null; half_double: boolean; key: string | null; energy: number | null } | null; missing: boolean;
+}
+export interface Finding { severity: "warn" | "info" | "good"; title: string; detail: string; slots: number[] }
+export interface StageVerdict { kind: string; label: string; t0: number; t1: number; tracks: number; verdict: string; detail: string; slots?: number[] }
+export interface SetAnalysis { findings: Finding[]; peaks: number[]; valleys: number[]; main_peak?: number; stages: StageVerdict[] }
+export interface DJSet {
+  id: number; name: string; preset: string | null; brief: Brief; curves: Record<CurveName, Pt[]>; generated: Record<CurveName, Pt[]>;
+  custom: CurveName[]; spans: Span[]; slots: Slot[]; slot_minutes: number; analysis: SetAnalysis; updated_at: string;
+}
+export interface SetSummary { id: number; name: string; preset: string | null; updated_at: string; filled: number; slots: number; duration_min: number }
+export interface Candidate {
+  track: SetTrack; score: number; criteria: Record<string, number>; reasons: string[]; problems: string[]; summary: string;
+  direction: string | null; unjudged: string[];
+}
+export interface Recommendation {
+  target: SlotTarget; candidates: Candidate[]; directions: Candidate[]; pool: number; message?: string;
+  neighbours?: { previous: SetTrack | null; next: SetTrack | null }; weights?: Record<string, number>; criteria?: Record<string, string>;
+}
+export interface SetOptions {
+  presets: { id: string; label: string; brief: Brief }[]; stage_kinds: Record<string, { label: string; goal: string }>;
+  structures: Record<string, string>; drive_profiles: Record<string, string>; directions: Record<string, string>;
+  vocals: Record<string, string>; breakdowns: string[]; axes: Record<string, string>;
+}
+
 export const api = {
+  setOptions: () => req<SetOptions>("/set-options"),
+  sets: () => req<SetSummary[]>("/sets"),
+  createSet: (name: string, preset?: string) => req<DJSet>("/sets", { method: "POST", body: JSON.stringify({ name, preset }) }),
+  getSet: (id: number) => req<DJSet>(`/sets/${id}`),
+  updateSet: (id: number, body: { name?: string; brief?: Brief; curves?: Partial<Record<CurveName, Pt[]>>; reset_curves?: CurveName[] }) =>
+    req<DJSet>(`/sets/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+  deleteSet: (id: number) => req<{ ok: boolean }>(`/sets/${id}`, { method: "DELETE" }),
+  setSlots: (id: number, track_ids: (number | null)[]) => req<DJSet>(`/sets/${id}/slots`, { method: "PUT", body: JSON.stringify({ track_ids }) }),
+  recommend: (id: number, slot: number, limit = 12) => req<Recommendation>(`/sets/${id}/recommend?slot=${slot}&limit=${limit}`),
   health: () => req<{ ok: boolean; version: string; db: string }>("/health"),
   folders: () => req<Folder[]>("/folders"),
   addFolder: (path: string) => req<{ id: number }>("/folders", { method: "POST", body: JSON.stringify({ path }) }),
@@ -178,7 +359,36 @@ export const api = {
   reveal: (id: number) => req(`/tracks/${id}/reveal`, { method: "POST" }),
   stats: () => req<Stats>("/stats"),
   duplicates: () => req<{ count: number; groups: DupGroup[] }>("/duplicates"),
+  analyse: (track_ids?: number[], force = false) => req<AnalysisStatus>("/analysis", { method: "POST", body: JSON.stringify({ track_ids: track_ids ?? null, force }) }),
+  cancelAnalysis: () => req<AnalysisStatus>("/analysis/cancel", { method: "POST" }),
+  analysisStatus: () => req<AnalysisStatus>("/analysis/status"),
+  validation: () => req<Validation>("/analysis/validation"),
+  trackDna: (id: number) => req<TrackDNA>(`/tracks/${id}/dna`),
+  setAnalysisOverride: (id: number, field: string, value: string | null) =>
+    req<TrackDNA>(`/tracks/${id}/analysis-override`, { method: "PUT", body: JSON.stringify({ field, value }) }),
   backup: () => req<{ path: string | null }>("/backup", { method: "POST" }),
+  // Phase 4
+  explore: (query: ExplorerQuery) => req<ExplorerResult>("/explorer/query", { method: "POST", body: JSON.stringify({ query }) }),
+  facets: () => req<Facets>("/explorer/facets"),
+  libraryMap: (recompute = false) => req<{ points: MapPoint[]; basis?: string; message?: string; missing?: number }>("/explorer/map" + (recompute ? "?recompute=true" : "")),
+  overlooked: () => req<Overlooked>("/explorer/overlooked"),
+  nearDuplicates: () => req<{ count: number; groups: NearDupGroup[] }>("/explorer/near-duplicates"),
+  models: () => req<{ available: boolean; missing: string[]; dir: string; source: string; licence: string }>("/models"),
+  tags: () => req<Tag[]>("/tags"),
+  createTag: (name: string, color?: string) => req<Tag>("/tags", { method: "POST", body: JSON.stringify({ name, color }) }),
+  updateTag: (id: number, p: { name?: string; color?: string }) => req<Tag[]>("/tags/" + id, { method: "PATCH", body: JSON.stringify(p) }),
+  deleteTag: (id: number) => req("/tags/" + id, { method: "DELETE" }),
+  tagTracks: (id: number, track_ids: number[], remove = false) =>
+    req<{ changed: number }>(`/tags/${id}/tracks`, { method: "POST", body: JSON.stringify({ track_ids, remove }) }),
+  crates: () => req<Crate[]>("/crates"),
+  createCrate: (name: string, kind: "manual" | "smart", query?: ExplorerQuery) =>
+    req<Crate>("/crates", { method: "POST", body: JSON.stringify({ name, kind, query: query ?? null }) }),
+  updateCrate: (id: number, p: { name?: string; query?: ExplorerQuery }) => req<Crate[]>("/crates/" + id, { method: "PATCH", body: JSON.stringify(p) }),
+  deleteCrate: (id: number) => req("/crates/" + id, { method: "DELETE" }),
+  crateTracks: (id: number, track_ids: number[], remove = false) =>
+    req<{ changed: number }>(`/crates/${id}/tracks`, { method: "POST", body: JSON.stringify({ track_ids, remove }) }),
+  setRating: (id: number, rating: number | null) => req<TrackUser>(`/tracks/${id}/rating`, { method: "PUT", body: JSON.stringify({ rating }) }),
+  opened: (id: number) => req(`/tracks/${id}/opened`, { method: "POST" }),
 };
 
 export const artworkUrl = (id: number | null) => (id ? `${ENGINE}/artwork/${id}` : null);

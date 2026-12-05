@@ -1,17 +1,20 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, ScanStatus } from "./api";
+import { AnalysisStatus, api, ScanStatus } from "./api";
 import Dashboard from "./views/Dashboard";
+import Explorer from "./views/Explorer";
+import SetArchitect from "./views/SetArchitect";
 import Library from "./views/Library";
 import Planned from "./views/Planned";
+import TrackDNA from "./views/TrackDNA";
 
 export type ViewId = "dashboard" | "library" | "dna" | "explorer" | "architect" | "transitions" | "critic" | "export";
 
 const NAV: { id: ViewId; label: string; phase?: number }[] = [
   { id: "dashboard", label: "Dashboard" },
   { id: "library", label: "Library" },
-  { id: "dna", label: "Track DNA", phase: 3 },
-  { id: "explorer", label: "Explorer", phase: 4 },
-  { id: "architect", label: "Set Architect", phase: 5 },
+  { id: "dna", label: "Track DNA" },
+  { id: "explorer", label: "Explorer" },
+  { id: "architect", label: "Set Architect" },
   { id: "transitions", label: "Transition Lab", phase: 6 },
   { id: "critic", label: "Set Critic", phase: 7 },
   { id: "export", label: "Export", phase: 8 },
@@ -22,7 +25,23 @@ export default function App() {
   const [engine, setEngine] = useState<"connecting" | "up" | "down">("connecting");
   const [version, setVersion] = useState("");
   const [scan, setScan] = useState<ScanStatus | null>(null);
+  const [analysis, setAnalysis] = useState<AnalysisStatus | null>(null);
   const [libraryRev, setLibraryRev] = useState(0); // bump to make views refetch
+  const [dnaTrack, setDnaTrack] = useState<number | null>(null);
+  const [similarSeed, setSimilarSeed] = useState<number | null>(null);
+  const [dnaFrom, setDnaFrom] = useState<ViewId>("library"); // where Track DNA was opened from, for Back
+  // Explorer and Set Architect stay mounted (hidden) once visited, so their state survives a trip to Track DNA
+  const [opened, setOpened] = useState<Set<ViewId>>(new Set());
+  useEffect(() => { if ((view === "explorer" || view === "architect") && !opened.has(view)) setOpened(new Set([...opened, view])); }, [view, opened]);
+  const findSimilar = (id: number) => {
+    setSimilarSeed(id);
+    setView("explorer");
+  };
+  const openDna = (id: number) => {
+    setDnaTrack(id);
+    if (view !== "dna") setDnaFrom(view);
+    setView("dna");
+  };
 
   // engine health: retry until the sidecar is up
   useEffect(() => {
@@ -50,12 +69,16 @@ export default function App() {
   // scan polling: fast while busy, slow otherwise
   const pollScan = useCallback(async () => {
     try {
-      const s = await api.scanStatus();
+      const [s, an] = await Promise.all([api.scanStatus(), api.analysisStatus()]);
       setScan((prev) => {
         if (prev?.busy && !s.busy) setLibraryRev((r) => r + 1);
         return s;
       });
-      return s.busy;
+      setAnalysis((prev) => {
+        if (prev?.busy && (!an.busy || an.done - prev.done >= 50)) setLibraryRev((r) => r + 1);
+        return an;
+      });
+      return s.busy || an.busy;
     } catch {
       return false;
     }
@@ -75,6 +98,14 @@ export default function App() {
       clearTimeout(t);
     };
   }, [engine, pollScan]);
+
+  const startAnalysis = async (force = false) => {
+    try {
+      setAnalysis(await api.analyse(undefined, force));
+    } catch (e) {
+      alert((e as Error).message);
+    }
+  };
 
   const startScan = async (ids?: number[]) => {
     try {
@@ -122,6 +153,15 @@ export default function App() {
           ))}
         </nav>
         <div className="sidebar-foot">
+          {analysis?.busy && (
+            <div className="scan-mini">
+              <div className="scan-mini-label">
+                <span className="pulse" /> Analysing {analysis.done}/{analysis.total || "…"}
+              </div>
+              <div className="bar"><div style={{ width: `${analysis.total ? (100 * analysis.done) / analysis.total : 0}%` }} /></div>
+              {analysis.eta_s != null && <div className="faint small mono">~{Math.ceil(analysis.eta_s / 60)} min left</div>}
+            </div>
+          )}
           {scan?.busy ? (
             <div className="scan-mini">
               <div className="scan-mini-label">
@@ -135,8 +175,20 @@ export default function App() {
         </div>
       </aside>
       <main className="main">
-        {view === "dashboard" && <Dashboard scan={scan} rev={libraryRev} onScan={startScan} onChanged={() => setLibraryRev((r) => r + 1)} onOpenLibrary={() => setView("library")} />}
-        {view === "library" && <Library rev={libraryRev} onScan={() => startScan()} goDashboard={() => setView("dashboard")} />}
+        {view === "dashboard" && <Dashboard scan={scan} analysis={analysis} onAnalyse={startAnalysis} rev={libraryRev} onScan={startScan} onChanged={() => setLibraryRev((r) => r + 1)} onOpenLibrary={() => setView("library")} />}
+        {view === "library" && <Library rev={libraryRev} onScan={() => startScan()} goDashboard={() => setView("dashboard")} onOpenDna={openDna} />}
+        {view === "dna" && <TrackDNA trackId={dnaTrack} onPick={openDna} backLabel={NAV.find((n) => n.id === dnaFrom)?.label ?? "Library"} onBack={() => setView(dnaFrom)} onFindSimilar={findSimilar} />}
+        {/* Explorer stays mounted (hidden) after the first visit so filters, results and scroll survive a trip to Track DNA */}
+        {(opened.has("architect") || view === "architect") && (
+          <div style={{ display: view === "architect" ? "contents" : "none" }}>
+            <SetArchitect active={view === "architect"} onOpenDna={openDna} />
+          </div>
+        )}
+        {(opened.has("explorer") || view === "explorer") && (
+          <div style={{ display: view === "explorer" ? "contents" : "none" }}>
+            <Explorer active={view === "explorer"} rev={libraryRev} onOpenDna={openDna} seed={similarSeed} onSeedUsed={() => setSimilarSeed(null)} />
+          </div>
+        )}
         {nav.phase && <Planned id={view} label={nav.label} phase={nav.phase} />}
       </main>
     </div>
