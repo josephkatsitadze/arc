@@ -1,0 +1,8 @@
+.DS_Store
+engine/.venv/
+**/__pycache__/
+.pytest_cache/
+ui/node_modules/
+ui/dist/
+ui/src-tauri/target/
+ui/src-tauri/gen/schemas/

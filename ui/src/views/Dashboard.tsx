@@ -1,0 +1,243 @@
+import { useEffect, useState } from "react";
+import { api, DupGroup, Folder, pickFolder, ScanRun, ScanStatus, Stats } from "../api";
+import { fmtBytes, fmtDuration, fmtHours, fmtRate } from "../format";
+
+interface Props {
+  scan: ScanStatus | null;
+  rev: number;
+  onScan: (ids?: number[]) => void;
+  onChanged: () => void;
+  onOpenLibrary: () => void;
+}
+
+export default function Dashboard({ scan, rev, onScan, onChanged, onOpenLibrary }: Props) {
+  const [folders, setFolders] = useState<Folder[]>([]);
+  const [stats, setStats] = useState<Stats | null>(null);
+  const [dups, setDups] = useState<DupGroup[] | null>(null);
+  const [history, setHistory] = useState<ScanRun[]>([]);
+  const [errors, setErrors] = useState<{ id: number; path: string; scan_error: string }[]>([]);
+  const [showDups, setShowDups] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [localRev, setLocalRev] = useState(0);
+
+  useEffect(() => {
+    api.folders().then(setFolders);
+    api.stats().then(setStats);
+    api.duplicates().then((d) => setDups(d.groups));
+    api.scanHistory().then(setHistory);
+    api.scanErrors().then(setErrors);
+  }, [rev, localRev]);
+
+  const refresh = () => {
+    setLocalRev((r) => r + 1);
+    onChanged();
+  };
+
+  const add = async () => {
+    setMsg(null);
+    const path = await pickFolder();
+    if (!path) return;
+    try {
+      const f = await api.addFolder(path);
+      refresh();
+      onScan([f.id]);
+    } catch (e) {
+      setMsg((e as Error).message);
+    }
+  };
+
+  const remove = async (f: Folder) => {
+    if (!confirm(`Remove "${f.path}" from the library?\n\nThis forgets its ${f.track_count} tracks and any edits made in this app. Files on disk are not touched. A database backup is made first.`)) return;
+    await api.removeFolder(f.id);
+    refresh();
+  };
+
+  const busy = !!scan?.busy;
+  const pct = scan && scan.total ? Math.round((100 * scan.processed) / scan.total) : 0;
+  const dupCounts = (dups ?? []).reduce<Record<string, number>>((a, g) => ((a[g.kind] = (a[g.kind] ?? 0) + 1), a), {});
+
+  return (
+    <div className="page dashboard">
+      <div className="eyebrow">Overview</div>
+      <h1 className="page-title">Dashboard</h1>
+
+      {stats && stats.tracks > 0 && (
+        <div className="figures">
+          <Figure n={stats.tracks.toLocaleString()} label="tracks" onClick={onOpenLibrary} />
+          <Figure n={fmtHours(stats.total_duration_s)} label="of music" />
+          <Figure n={fmtBytes(stats.total_bytes)} label="on disk" />
+          <Figure n={`${stats.analysed}`} label="analysed" note="Phase 3" />
+          <Figure n={`${dups?.length ?? "…"}`} label="duplicate groups" />
+          <Figure n={`${stats.errors}`} label="unreadable" warn={stats.errors > 0} />
+        </div>
+      )}
+
+      <div className="grid2">
+        <section className="panel">
+          <div className="panel-head">
+            <h2>Library folders</h2>
+            <div className="actions">
+              <button className="btn" onClick={add} disabled={busy}>Add folder…</button>
+              <button className="btn primary" onClick={() => onScan()} disabled={busy || folders.length === 0}>Scan all</button>
+            </div>
+          </div>
+          {msg && <div className="notice err">{msg}</div>}
+          {folders.length === 0 ? (
+            <p className="dim">Add the folders that hold your music (for example <span className="mono">~/Music/DJ Library</span>). Subfolders are scanned recursively. Files are opened read-only.</p>
+          ) : (
+            <table className="ftable">
+              <tbody>
+                {folders.map((f) => (
+                  <tr key={f.id}>
+                    <td>
+                      <div className="mono">{f.path.replace(/^\/Users\/[^/]+/, "~")}</div>
+                      <div className="faint small">
+                        {f.online ? `${f.track_count.toLocaleString()} tracks · scanned ${f.last_scanned_at ? f.last_scanned_at.slice(0, 16) : "never"}` : "offline: drive not connected (tracks kept)"}
+                      </div>
+                    </td>
+                    <td className="right nowrap">
+                      <button className="btn ghost small" onClick={() => onScan([f.id])} disabled={busy || !f.online}>Rescan</button>
+                      <button className="btn ghost small danger" onClick={() => remove(f)} disabled={busy}>Remove</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+
+          {scan && scan.state !== "idle" && (
+            <div className={"scan-box" + (busy ? " live" : "")}>
+              <div className="scan-line">
+                <span className="mono upper">{scan.state}</span>
+                <span className="mono">{scan.processed.toLocaleString()} / {scan.total.toLocaleString()}</span>
+                {scan.elapsed_s != null && <span className="mono faint">{scan.elapsed_s}s</span>}
+                <span className="spacer" />
+                {busy && <button className="btn ghost small" onClick={() => api.cancelScan()}>Cancel</button>}
+              </div>
+              <div className="bar big"><div style={{ width: `${busy ? pct : 100}%` }} /></div>
+              <div className="scan-counts mono small">
+                <span>new {scan.new}</span>
+                <span>updated {scan.updated}</span>
+                <span>unchanged {scan.unchanged}</span>
+                <span>moved {scan.moved}</span>
+                <span>missing {scan.missing}</span>
+                <span className={scan.errors ? "err" : ""}>errors {scan.errors}</span>
+              </div>
+              {busy && scan.current && <div className="faint small mono ellipsis">{scan.current}</div>}
+              {scan.offline_folders.length > 0 && <div className="notice warn">Offline, skipped: {scan.offline_folders.join(", ")}</div>}
+              {scan.message && <div className="notice err">{scan.message}</div>}
+            </div>
+          )}
+        </section>
+
+        {stats && stats.tracks > 0 && (
+          <section className="panel">
+            <div className="panel-head"><h2>Library health</h2></div>
+            <Meter label="Artwork" n={stats.with_artwork} of={stats.tracks} />
+            <Meter label="Artist tag" n={stats.tracks - stats.without_artist} of={stats.tracks} />
+            <Meter label="BPM tag (unverified)" n={stats.with_tag_bpm} of={stats.tracks} />
+            <Meter label="Key tag (unverified)" n={stats.with_tag_key} of={stats.tracks} />
+            <Meter label="Analysed by DJ Intelligence" n={stats.analysed} of={stats.tracks} note="Phase 3" />
+            <div className="split">
+              <div>
+                <h4>Formats</h4>
+                {stats.formats.map((f) => <Row key={f.format} k={f.format?.toUpperCase()} v={f.n} />)}
+              </div>
+              <div>
+                <h4>Resolution</h4>
+                {stats.resolutions.slice(0, 6).map((r) => <Row key={`${r.sample_rate}-${r.bit_depth}`} k={fmtRate(r.sample_rate, r.bit_depth)} v={r.n} />)}
+              </div>
+            </div>
+            {stats.genres.length > 0 && (
+              <>
+                <h4>Genre tags <span className="faint">· as written in files</span></h4>
+                <div className="genre-cloud">
+                  {stats.genres.map((g) => <span key={g.genre} className="genre">{g.genre} <span className="faint">{g.n}</span></span>)}
+                </div>
+              </>
+            )}
+          </section>
+        )}
+      </div>
+
+      {dups && dups.length > 0 && (
+        <section className="panel">
+          <div className="panel-head">
+            <h2>Duplicates</h2>
+            <span className="dim small">
+              {dupCounts["exact audio"] ?? 0} exact audio · {dupCounts["identical file"] ?? 0} identical file · {dupCounts["probable"] ?? 0} probable
+            </span>
+            <div className="actions"><button className="btn ghost small" onClick={() => setShowDups(!showDups)}>{showDups ? "Hide" : "Show"}</button></div>
+          </div>
+          <p className="faint small">Exact = same decoded audio (FLAC checksum) or byte-identical file. Probable = same artist and title, durations within 3 s; check these yourself, as they may be different masters. Nothing is deleted.</p>
+          {showDups && (
+            <div className="dups">
+              {dups.map((g, i) => (
+                <div key={i} className="dup-group">
+                  <span className={"dup-kind " + g.kind.replace(" ", "-")}>{g.kind}</span>
+                  {g.tracks.map((t) => (
+                    <div key={t.id} className="dup-row mono small">
+                      <span className="ellipsis">{t.path.replace(/^.*?DJ Library\//, "")}</span>
+                      <span className="faint">{t.format} · {fmtRate(t.sample_rate, t.bit_depth)} · {fmtDuration(t.duration)}</span>
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      <div className="grid2">
+        {errors.length > 0 && (
+          <section className="panel">
+            <div className="panel-head"><h2>Unreadable files</h2></div>
+            {errors.map((e) => (
+              <div key={e.id} className="dup-row mono small"><span className="ellipsis">{e.path}</span><span className="err">{e.scan_error}</span></div>
+            ))}
+          </section>
+        )}
+        {history.length > 0 && (
+          <section className="panel">
+            <div className="panel-head"><h2>Scan history</h2></div>
+            <table className="htable mono small">
+              <thead><tr><th>started</th><th>status</th><th>seen</th><th>new</th><th>upd</th><th>moved</th><th>missing</th><th>err</th></tr></thead>
+              <tbody>
+                {history.map((h) => (
+                  <tr key={h.id}>
+                    <td>{h.started_at.slice(5, 16)}</td><td>{h.status}</td><td>{h.files_seen}</td><td>{h.files_new}</td><td>{h.files_updated}</td><td>{h.files_moved}</td><td>{h.files_missing}</td><td>{h.errors}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <button className="btn ghost small" onClick={async () => { const b = await api.backup(); setMsg(null); alert(b.path ? `Backup written:\n${b.path}` : "Nothing to back up"); }}>Back up database now</button>
+          </section>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Figure({ n, label, note, warn, onClick }: { n: string; label: string; note?: string; warn?: boolean; onClick?: () => void }) {
+  return (
+    <div className={"figure" + (onClick ? " link" : "") + (warn ? " warn" : "")} onClick={onClick}>
+      <div className="figure-n">{n}</div>
+      <div className="figure-l">{label}{note && <span className="faint"> · {note}</span>}</div>
+    </div>
+  );
+}
+
+function Meter({ label, n, of, note }: { label: string; n: number; of: number; note?: string }) {
+  const pct = of ? (100 * n) / of : 0;
+  return (
+    <div className="meter">
+      <div className="meter-l">{label}{note && <span className="faint"> · {note}</span>}</div>
+      <div className="bar"><div style={{ width: `${pct}%` }} /></div>
+      <div className="meter-n mono">{Math.round(pct)}%</div>
+    </div>
+  );
+}
+
+function Row({ k, v }: { k: string; v: number }) {
+  return <div className="kvrow mono small"><span>{k}</span><span className="dim">{v}</span></div>;
+}
