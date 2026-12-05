@@ -65,6 +65,16 @@ export interface Segment { idx: number; start: number; end: number; start_bar: n
 export interface Cue { kind: "mix_in" | "mix_out"; time: number; bar: number; note: string }
 export interface Labelled { label: string; basis: string }
 
+export interface HotCue { num: number; pad: string; start: number; name: string | null; color: string | null; grid: string | null; updated_at: string }
+export interface RbCue { kind: string; num: number | null; start: number; end: number | null; name: string | null; color: string | null }
+export interface CueState {
+  track_id: number; hot: HotCue[]; rekordbox: RbCue[]; in_rekordbox: boolean;
+  grid: { source: "rekordbox" | "ours" | "none"; bpm: number | null; beats: number[]; down: number[] };
+  palette: Record<string, string>; pads: string;
+  copied?: number;
+}
+export type Snap = "beat" | "bar" | "off";
+
 export interface TrackDNA {
   analysis: {
     bpm: number; bpm_raw: number; bpm_confidence: number; bpm_half: number; bpm_double: number;
@@ -378,7 +388,26 @@ export const api = {
   previewStatus: () => req<{ available: boolean; reason: string | null; approaches: Record<string, string> }>("/transitions/preview-status"),
   renderPreview: (body: { a: number; b: number; plan: TPlan } & Partial<PreviewSettings>) =>
     req<PreviewRender>("/transitions/preview", { method: "POST", body: JSON.stringify(body) }),
-  health: () => req<{ ok: boolean; version: string; db: string }>("/health"),
+  health: () => req<{ ok: boolean; version: string; db: string; recovery: Recovery | null }>("/health"),
+  backups: () => req<{ backups: BackupFile[]; dir: string; keep: number; check: string; recovery: Recovery | null }>("/backups"),
+  restoreBackup: (name: string) => req<{ restored: string; safety_backup: string | null }>("/backups/restore", { method: "POST", body: JSON.stringify({ name }) }),
+  rekordbox: () => req<RbSummary>("/rekordbox"),
+  rekordboxImport: (source: "master.db" | "xml", path?: string) => req<RbSummary>("/rekordbox/import", { method: "POST", body: JSON.stringify({ source, path: path ?? null }) }),
+  rekordboxPlaylists: () => req<{ playlists: RbPlaylist[] }>("/rekordbox/playlists"),
+  rekordboxPlaylist: (id: string) => req<{ tracks: RbPlaylistTrack[] }>("/rekordbox/playlists/" + encodeURIComponent(id)),
+  rekordboxToCrate: (id: string, name?: string) => req<{ crate: Crate; tracks: number }>(`/rekordbox/playlists/${encodeURIComponent(id)}/crate`, { method: "POST", body: JSON.stringify({ name: name ?? null }) }),
+  rekordboxPickXmlViaEngine: () => req<{ path: string | null }>("/rekordbox/pick-xml", { method: "POST" }),
+  exportSources: () => req<{ sources: ExportSource[]; dir: string }>("/export/sources"),
+  exportHistory: () => req<{ exports: ExportRecord[] }>("/export/history"),
+  exportM3u8: (source: string, path?: string | null) => req<ExportResult>("/export/m3u8", { method: "POST", body: JSON.stringify({ source, path: path ?? null }) }),
+  exportXml: (body: { sources: string[]; path?: string | null; bpm_key: boolean; cues: boolean; grid: boolean; hot_cues: boolean }) =>
+    req<ExportResult>("/export/xml", { method: "POST", body: JSON.stringify(body) }),
+  pickSaveViaEngine: (name: string, ext: string) => req<{ path: string | null }>("/export/pick-save", { method: "POST", body: JSON.stringify({ name, ext }) }),
+  revealExport: (path: string) => req("/export/reveal", { method: "POST", body: JSON.stringify({ path }) }),
+  usbVolumes: () => req<{ volumes: UsbVolume[] }>("/usb/volumes"),
+  usbCheck: (source: string, volume?: string | null) => req<UsbCheck>(`/usb/check?source=${encodeURIComponent(source)}` + (volume ? `&volume=${encodeURIComponent(volume)}` : "")),
+  usbCopy: (source: string, volume: string) => req<UsbJob>("/usb/copy", { method: "POST", body: JSON.stringify({ source, volume }) }),
+  usbStatus: () => req<UsbJob>("/usb/status"),
   folders: () => req<Folder[]>("/folders"),
   addFolder: (path: string) => req<{ id: number }>("/folders", { method: "POST", body: JSON.stringify({ path }) }),
   removeFolder: (id: number) => req("/folders/" + id, { method: "DELETE" }),
@@ -407,6 +436,11 @@ export const api = {
   analysisStatus: () => req<AnalysisStatus>("/analysis/status"),
   validation: () => req<Validation>("/analysis/validation"),
   trackDna: (id: number) => req<TrackDNA>(`/tracks/${id}/dna`),
+  cues: (id: number) => req<CueState>(`/tracks/${id}/cues`),
+  setCue: (id: number, num: number, body: { start: number; name?: string | null; color?: string | null; snap: Snap }) =>
+    req<CueState>(`/tracks/${id}/cues/${num}`, { method: "PUT", body: JSON.stringify(body) }),
+  deleteCue: (id: number, num: number) => req<CueState>(`/tracks/${id}/cues/${num}`, { method: "DELETE" }),
+  cuesFromRekordbox: (id: number, replace = false) => req<CueState>(`/tracks/${id}/cues/from-rekordbox?replace=${replace}`, { method: "POST" }),
   setAnalysisOverride: (id: number, field: string, value: string | null) =>
     req<TrackDNA>(`/tracks/${id}/analysis-override`, { method: "PUT", body: JSON.stringify({ field, value }) }),
   backup: () => req<{ path: string | null }>("/backup", { method: "POST" }),
@@ -444,4 +478,45 @@ export async function pickFolder(): Promise<string | null> {
     return typeof r === "string" ? r : null;
   }
   return (await api.pickFolderViaEngine()).path;
+}
+
+// ---- Phase 8: Rekordbox import, export, USB, backups ----
+export interface Recovery { at: string; problem: string; damaged_copy: string; restored_from: string | null; restored_backup_created: string | null }
+export interface BackupFile { name: string; size: number; created: string | null; reason: string }
+export interface RbSummary {
+  imported: boolean; default_master: string; master_exists: boolean;
+  last?: { source: string; source_path: string; snapshot_path: string | null; imported_at: string; tracks: number; matched: number; playlists: number; cues: number; grids: number; notes: string[] };
+  compare?: { bpm: { n: number; equal: number; half_double: number }; key: { n: number; equal: number };
+    grid: { n: number; median_ms: number; p10_ms: number; p90_ms: number; within_10ms: number; within_20ms: number; downbeats_agree: number | null } | null };
+  unmatched?: { title: string; artist: string; path: string }[]; unmatched_count?: number;
+}
+export interface RbPlaylist { rb_id: string; parent_id: string | null; name: string; kind: "folder" | "playlist" | "smart"; seq: number; n: number; matched: number }
+export interface RbPlaylistTrack { position: number; rb_id: string; track_id: number | null; title: string; artist: string; bpm: number | null; key: string | null; rating: number; path: string }
+export interface ExportSource { source: string; kind: string; name: string; count: number | null }
+export interface ExportRecord { id: number; kind: string; source: string; name: string; path: string; tracks: number; created_at: string; exists: boolean; backup_path: string | null }
+export interface ExportResult { id: number; path: string; tracks: number; backup: string | null; missing: string[]; notes?: string[]; cues?: number; grids?: number; hot_cues?: number;
+  cue_list?: { track_id: number; title: string; t: number; name: string; bar: number; moved_ms: number }[] }
+export interface UsbVolume { path: string; name: string; filesystem: string | null; filesystem_name: string; removable: boolean | null; internal?: boolean; free?: number; total?: number; status: "ok" | "check" | "problem"; fs_note: string | null; fits?: boolean }
+export interface UsbCheck { source: string; name: string; total_bytes: number; volume: UsbVolume | null; counts: { ok: number; check: number; problem: number };
+  profile: { name: string };
+  tracks: { id: number; title: string; artist: string; format: string; sample_rate: number; bit_depth: number; size: number; level: "ok" | "check" | "problem"; issues: string[] }[] }
+export interface UsbJob { busy: boolean; done?: number; total?: number; bytes?: number; dest?: string; error?: string | null; skipped?: number; playlist?: string; name?: string }
+
+export async function pickSave(name: string, ext: ".xml" | ".m3u8", dir: string): Promise<string | null> {
+  const fname = name.replace(/[\\/:*?"<>|]/g, "_") + ext;
+  if (isTauri) {
+    const { save } = await import("@tauri-apps/plugin-dialog");
+    const r = await save({ title: "Save export as", defaultPath: dir + "/" + fname, filters: [{ name: ext === ".xml" ? "Rekordbox XML" : "M3U8 playlist", extensions: [ext.slice(1)] }] });
+    return r ?? null;
+  }
+  return (await api.pickSaveViaEngine(name, ext)).path;
+}
+
+export async function pickXml(): Promise<string | null> {
+  if (isTauri) {
+    const { open } = await import("@tauri-apps/plugin-dialog");
+    const r = await open({ title: "Choose the rekordbox.xml exported from Rekordbox", multiple: false, filters: [{ name: "Rekordbox XML", extensions: ["xml"] }] });
+    return typeof r === "string" ? r : null;
+  }
+  return (await api.rekordboxPickXmlViaEngine()).path;
 }

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { TrackDNA } from "../api";
+import { HotCue, TrackDNA } from "../api";
 import { fmtTime } from "../format";
 
 export const SECTION_COLORS: Record<string, string> = {
@@ -15,14 +15,14 @@ export const SECTION_COLORS: Record<string, string> = {
 const H = { sections: 20, wave: 132, gap: 6, curves: 74, kick: 8, voice: 8 };
 const TOTAL = H.sections + H.wave + H.gap + H.curves + H.gap + H.kick + 3 + H.voice + 14;
 
-function decode(b64: string): Uint8Array {
+export function decode(b64: string): Uint8Array {
   const bin = atob(b64);
   const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out;
 }
 
-export default function Timeline({ dna, time, onSeek, voice }: { dna: TrackDNA; time: number; onSeek: (t: number) => void; voice?: { hop_s: number; values: number[] } | null }) {
+export default function Timeline({ dna, time, onSeek, voice, hotCues }: { dna: TrackDNA; time: number; onSeek: (t: number) => void; voice?: { hop_s: number; values: number[] } | null; hotCues?: HotCue[] }) {
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [w, setW] = useState(900);
@@ -176,7 +176,23 @@ export default function Timeline({ dna, time, onSeek, voice }: { dna: TrackDNA; 
       }
       g.fill();
     }
-  }, [dna, wave, w, duration, voice]);
+
+    // your hot cues: a coloured flag with the pad letter under the waveform
+    g.font = "bold 9px 'SF Mono', ui-monospace, monospace";
+    for (const h of hotCues ?? []) {
+      const x = Math.round(X(h.start)) + 0.5;
+      const col = h.color ?? "#28e214";
+      g.strokeStyle = col;
+      g.beginPath();
+      g.moveTo(x, yWave);
+      g.lineTo(x, yWave + H.wave);
+      g.stroke();
+      g.fillStyle = col;
+      g.fillRect(x - 0.5, yWave + H.wave - 12, 11, 12);
+      g.fillStyle = "#0b0b0c";
+      g.fillText(h.pad, x + 2, yWave + H.wave - 3);
+    }
+  }, [dna, wave, w, duration, voice, hotCues]);
 
   const px = (time / duration) * w;
   const barAt = (t: number) => {
@@ -220,6 +236,7 @@ export default function Timeline({ dna, time, onSeek, voice }: { dna: TrackDNA; 
         {voice && <span><i style={{ background: "rgba(197,138,249,.8)" }} />voice (model)</span>}
         <span><i style={{ background: "#8fd19a" }} />mix in</span>
         <span><i style={{ background: "#e8b84a" }} />mix out</span>
+        {hotCues && hotCues.length > 0 && <span><i style={{ background: "#28e214" }} />hot cues A–H</span>}
         <span className="faint">grid: 8-bar phrases from estimated downbeat · bar numbers every 32</span>
       </div>
     </div>

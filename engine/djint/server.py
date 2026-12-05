@@ -13,7 +13,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from . import architect, config, db, dna, explorer, library, logs, preview, sets, transitions, userdata
+from . import architect, config, cues, db, dna, explorer, export, library, logs, preview, rekordbox, sets, transitions, userdata
 from .jobs import jobs
 
 log = logging.getLogger(__name__)
@@ -23,7 +23,9 @@ log = logging.getLogger(__name__)
 async def lifespan(_: FastAPI):
     logs.setup()
     config.ensure_dirs()
+    db.recover_if_damaged()
     applied = db.migrate()
+    db.daily_backup()
     if applied:
         log.info("migrations applied: %s", applied)
     log.info("engine %s ready, db=%s", config.ENGINE_VERSION, config.DB_PATH)
@@ -61,7 +63,7 @@ class OverrideIn(BaseModel):
 
 @app.get("/health")
 def health():
-    return {"ok": True, "version": config.ENGINE_VERSION, "db": str(config.DB_PATH)}
+    return {"ok": True, "version": config.ENGINE_VERSION, "db": str(config.DB_PATH), "recovery": db.LAST_RECOVERY}
 
 
 # ---- folders -------------------------------------------------------------
@@ -191,6 +193,37 @@ def track_dna(track_id: int):
     if d is None:
         raise HTTPException(404, "track not analysed yet")
     return d
+
+
+class HotCueIn(BaseModel):
+    start: float
+    name: str | None = None
+    color: str | None = None
+    snap: str = "beat"
+
+
+@app.get("/tracks/{track_id}/cues")
+def hot_cues_get(track_id: int):
+    with db.session() as c:
+        return _bad(lambda: cues.state(c, track_id))
+
+
+@app.put("/tracks/{track_id}/cues/{num}")
+def hot_cue_put(track_id: int, num: int, body: HotCueIn):
+    with db.session() as c:
+        return _bad(lambda: cues.set_cue(c, track_id, num, body.start, name=body.name, color=body.color, snap_mode=body.snap))
+
+
+@app.delete("/tracks/{track_id}/cues/{num}")
+def hot_cue_delete(track_id: int, num: int):
+    with db.session() as c:
+        return _bad(lambda: cues.delete_cue(c, track_id, num))
+
+
+@app.post("/tracks/{track_id}/cues/from-rekordbox")
+def hot_cues_from_rb(track_id: int, replace: bool = False):
+    with db.session() as c:
+        return _bad(lambda: cues.from_rekordbox(c, track_id, replace))
 
 
 @app.put("/tracks/{track_id}/analysis-override")
@@ -609,6 +642,189 @@ def duplicates():
 def make_backup():
     p = db.backup("manual")
     return {"path": str(p) if p else None}
+
+
+# ---- backups & recovery (Phase 8) ----------------------------------------
+class RestoreIn(BaseModel):
+    name: str
+
+
+@app.get("/backups")
+def backups_list():
+    return {"backups": db.backups(), "dir": str(config.BACKUP_DIR), "keep": config.MAX_BACKUPS,
+            "check": db.check(), "recovery": db.LAST_RECOVERY}
+
+
+@app.post("/backups/restore")
+def backups_restore(body: RestoreIn):
+    if jobs.busy or jobs.analysing:
+        raise HTTPException(409, "wait for the scan/analysis to finish before restoring")
+    return _bad(lambda: db.restore(body.name))
+
+
+# ---- Rekordbox (read-only) -----------------------------------------------
+class RbImportIn(BaseModel):
+    source: str = "master.db"      # master.db | xml
+    path: str | None = None
+
+
+class RbCrateIn(BaseModel):
+    name: str | None = None
+
+
+@app.get("/rekordbox")
+def rb_summary():
+    with db.session() as c:
+        return rekordbox.summary(c)
+
+
+@app.post("/rekordbox/import")
+def rb_import(body: RbImportIn):
+    if body.source not in ("master.db", "xml"):
+        raise HTTPException(400, "source must be master.db or xml")
+    if body.source == "xml" and not body.path:
+        raise HTTPException(400, "choose the rekordbox.xml file")
+    db.backup("pre-rekordbox-import")
+    with db.session() as c:
+        try:
+            return _bad(lambda: rekordbox.import_from(c, body.source, body.path))
+        except RuntimeError as ex:
+            raise HTTPException(503, str(ex))
+
+
+@app.get("/rekordbox/playlists")
+def rb_playlists():
+    with db.session() as c:
+        return {"playlists": rekordbox.playlists(c)}
+
+
+@app.get("/rekordbox/playlists/{pid}")
+def rb_playlist(pid: str):
+    with db.session() as c:
+        return {"tracks": rekordbox.playlist_tracks(c, pid)}
+
+
+@app.post("/rekordbox/playlists/{pid}/crate")
+def rb_to_crate(pid: str, body: RbCrateIn):
+    with db.session() as c:
+        return _bad(lambda: rekordbox.to_crate(c, pid, body.name))
+
+
+@app.get("/rekordbox/track/{track_id}")
+def rb_track(track_id: int):
+    with db.session() as c:
+        return {"rekordbox": rekordbox.track_info(c, track_id)}
+
+
+@app.post("/rekordbox/pick-xml")
+def rb_pick_xml():
+    script = 'POSIX path of (choose file with prompt "Choose the rekordbox.xml exported from Rekordbox" of type {"xml", "public.xml"})'
+    r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True)
+    return {"path": r.stdout.strip() if r.returncode == 0 else None}
+
+
+# ---- export ----------------------------------------------------------------
+class M3uIn(BaseModel):
+    source: str
+    path: str | None = None
+
+
+class XmlIn(BaseModel):
+    sources: list[str]
+    path: str | None = None
+    name: str | None = None
+    bpm_key: bool = True
+    cues: bool = True
+    grid: bool = False
+    hot_cues: bool = True
+
+
+class SaveIn(BaseModel):
+    name: str
+    ext: str
+
+
+class PathIn(BaseModel):
+    path: str
+
+
+class UsbIn(BaseModel):
+    source: str
+    volume: str
+
+
+@app.get("/export/sources")
+def export_sources():
+    with db.session() as c:
+        return {"sources": export.sources(c), "dir": str(export.EXPORT_DIR)}
+
+
+@app.get("/export/history")
+def export_history():
+    with db.session() as c:
+        return {"exports": export.history(c)}
+
+
+@app.post("/export/m3u8")
+def export_m3u8(body: M3uIn):
+    with db.session() as c:
+        return _bad(lambda: export.export_m3u8(c, body.source, body.path))
+
+
+@app.post("/export/xml")
+def export_xml(body: XmlIn):
+    with db.session() as c:
+        return _bad(lambda: export.export_xml(c, body.sources, body.path, bpm_key=body.bpm_key, cues=body.cues,
+                                              grid=body.grid, name=body.name, hot_cues=body.hot_cues))
+
+
+@app.post("/export/pick-save")
+def export_pick_save(body: SaveIn):
+    """Native save dialog (macOS)."""
+    if body.ext not in (".xml", ".m3u8"):
+        raise HTTPException(400, "bad extension")
+    export.EXPORT_DIR.mkdir(parents=True, exist_ok=True)
+    default = export._safe_name(body.name) + body.ext
+    script = (f'POSIX path of (choose file name with prompt "Save export as" default name "{default.replace(chr(34), "")}" '
+              f'default location (POSIX file "{export.EXPORT_DIR}"))')
+    r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True)
+    if r.returncode != 0:
+        return {"path": None}
+    p = r.stdout.strip()
+    return {"path": p if p.lower().endswith(body.ext) else p + body.ext}
+
+
+@app.post("/export/reveal")
+def export_reveal(body: PathIn):
+    p = Path(body.path)
+    with db.session() as c:
+        known = c.execute("SELECT 1 FROM exports WHERE path=? OR backup_path=?", (str(p), str(p))).fetchone()
+    if not known or not p.exists():
+        raise HTTPException(404, "file not found")
+    subprocess.run(["open", "-R", str(p)], check=False)
+    return {"ok": True}
+
+
+@app.get("/usb/volumes")
+def usb_volumes():
+    return {"volumes": export.volumes(), "profile": export.DEVICE_PROFILE}
+
+
+@app.get("/usb/check")
+def usb_check(source: str, volume: str | None = None):
+    with db.session() as c:
+        return _bad(lambda: export.usb_check(c, source, volume))
+
+
+@app.post("/usb/copy")
+def usb_copy(body: UsbIn):
+    with db.session() as c:
+        return _bad(lambda: export.usb_copy(c, body.source, body.volume))
+
+
+@app.get("/usb/status")
+def usb_status():
+    return export.usb_status()
 
 
 def _watch_parent() -> None:

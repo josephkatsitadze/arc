@@ -79,6 +79,10 @@ def main(argv: list[str]) -> int:
             v = dna.validation(c)
         print(json.dumps({k: (v[k] if k == "tracks_analysed" else {kk: vv for kk, vv in v[k].items() if kk != "disagreements"}) for k in v}, indent=2))
         return 0
+    if cmd == "bench":
+        from . import bench
+        print(json.dumps(bench.run(), indent=2))
+        return 0
     if cmd == "stats":
         with db.session() as c:
             print(json.dumps(library.stats(c), indent=2))

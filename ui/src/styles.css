@@ -629,3 +629,54 @@ nav { display: flex; flex-direction: column; padding: 0 8px; gap: 1px; }
 .star { font-size: 16px; color: var(--line-2); padding: 0 2px; }
 .star.on { color: var(--accent); }
 .empty-hint { padding: 40px 0; }
+
+/* ---- Phase 8: Export ---- */
+.page.export { max-width: 1100px; }
+.ok-t { color: var(--ok); }
+.page.export select { background: var(--panel-2); border: 1px solid var(--line-2); color: var(--text); border-radius: 3px; font-size: 11.5px; padding: 3px 6px; max-width: 320px; }
+.rbstats { display: flex; gap: 28px; margin: 4px 0 6px; }
+.rbstats div { display: flex; flex-direction: column; }
+.rbstats b { font: 600 22px var(--display); letter-spacing: -0.02em; }
+.rbstats span { font-size: 11px; color: var(--dim); }
+.segtable.cmp td:first-child { color: var(--dim); width: 90px; }
+.segtable.cmp td:nth-child(2) { width: 300px; }
+.rbtree { border: 1px solid var(--line); border-radius: 4px; max-height: 380px; overflow-y: auto; }
+.rbpl { display: flex; align-items: center; gap: 12px; padding: 4px 8px; border-top: 1px solid var(--line); }
+.rbpl:first-child { border-top: 0; }
+.rbpl.folder { color: var(--dim); }
+.rbpl-name { flex: 1; text-align: left; color: var(--text); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rbpl.folder .rbpl-name { color: var(--dim); }
+button.rbpl-name:hover { color: var(--accent); }
+.segtable.rbtracks { width: calc(100% - 40px); margin: 2px 0 8px; font-size: 11.5px; }
+.srcpick { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.src { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--line-2); border-radius: 4px; padding: 4px 9px; cursor: pointer; }
+.src.on { border-color: var(--accent); background: var(--accent-dim); }
+.src input { margin: 0; accent-color: var(--accent); }
+.src-kind { font-size: 9.5px; text-transform: uppercase; color: var(--faint); letter-spacing: 0.06em; }
+.xopts { display: flex; flex-direction: column; gap: 5px; margin: 4px 0 8px; }
+.xopts input { accent-color: var(--accent); margin-right: 6px; }
+.xres { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 8px; }
+.xres p { margin: 4px 0; }
+.howto { padding-left: 18px; line-height: 1.7; margin: 6px 0; }
+.src-empty { flex-basis: 100%; margin: 2px 0 0; }
+
+/* ---- Hot cue editor (Track DNA) ---- */
+.hotcues { margin: 14px 0 18px; }
+.hotcues .panel-head .seg { margin-left: 0; }
+.zoomstrip { width: 100%; margin-bottom: 10px; cursor: crosshair; }
+.zoomstrip canvas { display: block; }
+.pads { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; margin-bottom: 10px; }
+.pad { --pad: var(--line-2); display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0;
+  padding: 6px 8px; border: 1px solid var(--line-2); border-radius: 3px; background: var(--panel); text-align: left; }
+.pad:hover { border-color: var(--faint); }
+.pad.set { border-left: 4px solid var(--pad); background: color-mix(in srgb, var(--pad) 10%, var(--panel)); }
+.pad.sel { outline: 1px solid var(--text); outline-offset: 1px; }
+.pad-l { font: 600 13px var(--display); }
+.pad-t { font-size: 10.5px; }
+.pad-n { font-size: 10.5px; color: var(--dim); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 13px; }
+.cue-edit { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 10px; border: 1px solid var(--line-2); border-radius: 3px; margin-bottom: 8px; }
+.cue-edit .seg { margin-left: 0; }
+.cue-name { width: 150px; }
+.swatches { display: inline-flex; gap: 4px; }
+.swatch-b { width: 14px; height: 14px; border-radius: 2px; border: 1px solid rgba(0,0,0,0.4); padding: 0; }
+.swatch-b.on { outline: 2px solid var(--text); outline-offset: 1px; }

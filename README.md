@@ -2,16 +2,19 @@
 
 A local, offline macOS app that analyses a DJ library and helps build DJ sets. Built for Apple Silicon.
 
-**Status:** Phase 6 of 8. Working now:
+**Status:** Phase 8 (the last) in progress. Phase 7, the Set Critic, was removed from the plan. Working now:
 - the library foundation (Phase 2);
 - audio analysis and Track DNA (Phase 3);
 - the Explorer, with mood and vocal detection, similarity, tags, crates, ratings, a library map and overlooked tracks (Phase 4);
 - the Set Architect: set briefs, a spine of target curves, explained track recommendations and peak/valley analysis (Phase 5);
-- the Transition Lab: every transition scored and explained, adjustable mix points, and a rendered audio preview of the real files (Phase 6).
+- the Transition Lab: every transition scored and explained, adjustable mix points, and a rendered audio preview of the real files (Phase 6);
+- Export: read-only Rekordbox import, Rekordbox XML and M3U8 export, USB preparation, backups with restore and automatic recovery (Phase 8).
 
-Set Critic and Export are in the sidebar and say clearly that they are not built yet.
+Still to do in Phase 8: a self-contained `.app` (the engine bundled instead of run from `engine/.venv`), and checking the XML import in Rekordbox itself.
 
 Design and roadmap: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+
+User guide (PDF, step by step): [docs/DJ-Intelligence-User-Guide.pdf](docs/DJ-Intelligence-User-Guide.pdf). Rebuild it after changes with `uv run --no-project --with reportlab python docs/make_guide.py`.
 
 ## Guarantees
 
@@ -81,6 +84,7 @@ uv run python -m djint validate           # compare detected BPM/key with the fi
 uv run python -m djint models verify      # check model files against the pinned checksums
 uv run python -m djint stats
 uv run python -m djint duplicates
+uv run python -m djint bench              # time the operations the UI waits on, on your library
 uv run pytest -q
 ```
 
@@ -90,7 +94,9 @@ uv run pytest -q
 |---|---|
 | Database | `~/Library/Application Support/DJ Intelligence/library.db` |
 | Artwork cache | `~/Library/Application Support/DJ Intelligence/artwork/` |
-| Backups | `~/Library/Application Support/DJ Intelligence/backups/` (before every migration and folder removal, and on demand) |
+| Backups | `~/Library/Application Support/DJ Intelligence/backups/` (daily, before every migration, Rekordbox import and folder removal, and on demand; newest 20 kept) |
+| Rekordbox snapshots | `~/Library/Application Support/DJ Intelligence/rekordbox/` (the copies of `master.db` that imports read; newest 3 kept) |
+| Exports | `~/Music/DJ Intelligence Exports/` by default (you choose the file) |
 | Analysis features | `~/Library/Application Support/DJ Intelligence/features/<id>.npz`, `<id>.ml.npz` |
 | Models | `~/Library/Application Support/DJ Intelligence/models/` (override with `DJINT_MODELS`) |
 | Logs | `~/Library/Logs/DJ Intelligence/engine.log` |
@@ -125,7 +131,8 @@ Measured on this M2 Max with `~/Music/DJ Library` (1,045 files, 41 GB): first fu
 - **Track DNA screen:**
   - waveform timeline with sections, energy, drive and a vocal lane;
   - the 13-axis emotional-character radar, where clicking an axis shows its inputs and lets you set the value;
-  - groove and texture descriptors, technical facts, and in-app playback.
+  - groove and texture descriptors, technical facts, and in-app playback;
+  - a **hot cue editor** (added in Phase 8): pads A–H with names and colours, a zoomed beat strip around the playhead, snap to beat / bar / free, nudge by beat or bar, keys 1–8 (Shift to set). Cues snap to Rekordbox's own beat grid (every beat, from the import, including tempo-changing grids) when the track is in the Rekordbox import, otherwise to ours. Rekordbox's existing cues show as ghosts and can be copied in. Stored in the app; exported to Rekordbox XML.
 - Measured against the file tags written by other software: BPM agrees on 190 of 200 tagged tracks (6 more within 1 BPM, 4 different). Key agrees exactly on 94 of 179, and is a fifth, parallel or relative key on 57 more.
 
 ## What Phase 4 does (library intelligence)
@@ -172,9 +179,22 @@ Measured on this M2 Max with `~/Music/DJ Library` (1,045 files, 41 GB): first fu
 - **Beat alignment, measured.** Beat grids can sit tens of ms off the actual kicks (up to ~95 ms between tracks in this library). With "align kicks" on, the preview measures where each deck's kicks really are (A before the overlap, B after it) and moves B onto A's; when either deck has no steady kick there it uses the grids and says so. The nudge control is for your ears to have the final word.
 - Tested with synthetic kick tracks of known tempo and phase: rendered kicks land within 12 ms (key lock) and 4 ms (vinyl) of the grid, and a grid deliberately misplaced by 60 ms is corrected to within 3 ms.
 
+## What Phase 8 does (Export)
+
+- **Rekordbox import, read-only.** Reads Rekordbox 6/7's `master.db` through pyrekordbox from a *copy* made into the app's data folder (the original is only read by the copy; Rekordbox can stay open), or a `rekordbox.xml` you export from Rekordbox. Imports the playlist tree, Rekordbox's BPM, key, rating, colour, comment and play count, memory and hot cues, and Rekordbox's beat grids. Tracks are matched by path, then by file name and size. Rekordbox values stay separate from ours. Any playlist can be turned into a crate.
+- **Our analysis against Rekordbox's**, on this library (743 of 751 Rekordbox tracks matched): BPM 708/742 within 0.5 (4 more at half/double), key 436/742 identical, beat grid 39% within 10 ms and 57% within 20 ms of Rekordbox's, bar start agreeing on 47% of tracks. The grid result confirms the Phase 6 finding and is why grid export is off by default.
+- **Rekordbox XML export** of one or more sets/crates into a "DJ Intelligence" folder: tags (with your overrides), our BPM and key (optional), your ratings, memory cues at each set's mix-out / mix-in points from the Transition Lab, and your hot cues A–H from Track DNA (name, colour). For tracks already in the Rekordbox collection, Rekordbox may keep its own hot cues on import (not yet confirmed). Cues are moved onto Rekordbox's grid (nearest beat) for imported tracks; where our bar and Rekordbox's bar disagree the export says so per track. Our beat grid can be written but is off by default. Import in Rekordbox via Preferences › Advanced › Database › rekordbox xml. **Not yet confirmed in Rekordbox itself.**
+- **M3U8** export of a set or crate.
+- **USB preparation.** Checks every file of a set against a conservative Pioneer profile (format, sample rate, bit depth; values above 48 kHz are "check", not confirmed for the XDJ-AZ) and the drive's file system (APFS/NTFS flagged), then optionally copies the files with a relative M3U8 to `<drive>/DJ Intelligence/<set>/`. The full Pioneer USB library (`export.pdb`, waveforms for the players) is undocumented and is left to Rekordbox: import the XML, then export to the drive from Rekordbox.
+- **Backups and recovery.** Integrity check (SQLite `quick_check`) at every start; a damaged database is moved aside (never deleted) and the newest good backup restored automatically, and the app says so. Any backup can be restored from the Export screen; the current state is backed up first. Tested by corrupting a database in the test suite.
+- **Nothing overwritten.** An export to an existing file name renames the old file first; the app refuses to write inside `~/Library/Pioneer`.
+- **Performance** (`djint bench`, M2 Max, 1,045 tracks): library page 14 ms, search 10 ms, Explorer index 1.1 s (once, then cached), filter query 3 ms, similarity 6 ms, all transitions of an 11-track set 41 ms, an uncached transition preview 1.2 s, a set's Rekordbox XML 53 ms. Full analysis: DSP ~16 min and models ~40 min for the library (Phase 3/4 measurements), once.
+
 ## Licences
 
 Phase 2 uses FastAPI and Uvicorn (MIT/BSD), mutagen (GPL-2.0+), Pillow (HPND), React (MIT), Tauri (MIT/Apache-2.0) and TanStack Virtual (MIT).
+
+Phase 8 adds pyrekordbox (MIT) with SQLAlchemy (MIT) and sqlcipher3 (zlib), used only to read a copy of Rekordbox's database.
 
 Phase 3 adds:
 - **Essentia and essentia-tensorflow (AGPL-3.0)**;

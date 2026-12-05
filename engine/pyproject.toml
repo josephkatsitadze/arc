@@ -8,6 +8,7 @@ dependencies = [
     "uvicorn>=0.30",
     "mutagen>=1.47",
     "pillow>=10.0",
+    "pyrekordbox>=0.5.0",
 ]
 
 [project.optional-dependencies]

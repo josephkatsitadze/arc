@@ -5,10 +5,10 @@ import Explorer from "./views/Explorer";
 import SetArchitect from "./views/SetArchitect";
 import TransitionLab, { LabRequest } from "./views/TransitionLab";
 import Library from "./views/Library";
-import Planned from "./views/Planned";
+import Export from "./views/Export";
 import TrackDNA from "./views/TrackDNA";
 
-export type ViewId = "dashboard" | "library" | "dna" | "explorer" | "architect" | "transitions" | "critic" | "export";
+export type ViewId = "dashboard" | "library" | "dna" | "explorer" | "architect" | "transitions" | "export";
 
 const NAV: { id: ViewId; label: string; phase?: number }[] = [
   { id: "dashboard", label: "Dashboard" },
@@ -17,8 +17,7 @@ const NAV: { id: ViewId; label: string; phase?: number }[] = [
   { id: "explorer", label: "Explorer" },
   { id: "architect", label: "Set Architect" },
   { id: "transitions", label: "Transition Lab" },
-  { id: "critic", label: "Set Critic", phase: 7 },
-  { id: "export", label: "Export", phase: 8 },
+  { id: "export", label: "Export" },
 ];
 
 export default function App() {
@@ -135,7 +134,6 @@ export default function App() {
     );
   }
 
-  const nav = NAV.find((n) => n.id === view)!;
   return (
     <div className="shell">
       <aside className="sidebar" data-tauri-drag-region>
@@ -197,7 +195,7 @@ export default function App() {
             <TransitionLab active={view === "transitions"} onOpenDna={openDna} request={labReq} />
           </div>
         )}
-        {nav.phase && <Planned id={view} label={nav.label} phase={nav.phase} />}
+        {view === "export" && <Export active onChanged={() => setLibraryRev((r) => r + 1)} />}
       </main>
     </div>
   );

@@ -64,7 +64,7 @@ Each library was test-installed into a Python 3.12 environment on this Mac befor
 
 Why Python runs as a local HTTP service instead of embedded in Rust: it keeps the MIR code testable from the command line (`python -m djint scan …`), lets the UI run in a normal browser during development, and survives an engine crash without taking the window down.
 
-**Nothing leaves the computer.** The engine binds to 127.0.0.1 only. An optional LLM for written set critique (Phase 7) will be opt-in, will send **derived numbers and track names only, never audio**, and will say so in the UI. A local model (via Ollama/LM Studio, which you already have installed) is the default target.
+**Nothing leaves the computer.** The engine binds to 127.0.0.1 only. No part of the app calls an external AI service.
 
 ---
 
@@ -122,7 +122,7 @@ Identity rules:
 * `audio_md5` = the MD5 of the decoded audio that FLAC stores in its STREAMINFO block. Two FLACs with identical audio but different tags or filenames are an **exact duplicate recording**. Near-duplicates (same recording, different encode or format) need acoustic fingerprints (Phase 4).
 * Change detection = `(file_size, file_mtime)`. Unchanged files are skipped, so a rescan of 1,000 unchanged tracks takes about a second, and an interrupted scan simply resumes.
 
-### Implemented in migrations 0002 (Phase 3), 0003 (Phase 4), 0004 (Phase 5) and 0005 (Phase 6)
+### Implemented in migrations 0002 (Phase 3), 0003 (Phase 4), 0004 (Phase 5), 0005 (Phase 6) and 0006 (Phase 8)
 
 ```
 track_analysis     measured DSP values: bpm (+ alternatives, confidence), beat grid, grid_shift_ms,
@@ -143,6 +143,16 @@ sets               name, preset, brief_json (the whole brief incl. stages), curv
 set_slots          set_id, idx, track_id NULL (empty position), locked, note
 transitions        a_id, b_id (PK): your mix points (out_bar, in_bar, bars; NULL = suggested), flags you accepted as
                    intentional, last preview settings, rating, note. Scores are recomputed, never stored.
+rb_imports         one row per Rekordbox import: source (master.db | xml), the file read, counts, notes
+rb_tracks          mirror of the last import: Rekordbox id, matched track_id (path | name), Rekordbox BPM/key/
+                   rating/colour/comment/play count, grid (bpm, first beat, downbeat, variable), and the
+                   comparison with ours (grid_offset_ms, grid_bar_match)
+rb_cues            memory / hot cues and loops; rb_playlists (tree) and rb_playlist_tracks
+rb_grids           rb_id: Rekordbox's beat grid, every beat (float64 times, uint8 beat-in-bar), for snapping
+hot_cues           track_id, num 0-7 (A-H) PK: start, name, colour #rrggbb, grid it was snapped to
+                   (rekordbox | ours | off); deleted with the track
+exports            every file written: kind (m3u8 | rekordbox_xml | usb), source, path, options, the file
+                   moved aside if one existed
 ```
 
 Large arrays (waveform, curves, voice curve, embeddings) live in `features/<id>.npz` and `<id>.ml.npz`, not in SQLite.
@@ -167,7 +177,6 @@ track_dna        track_id PK, model_version,
                  genre_primary, genre_secondary_json, embedding_blob (for similarity),
                  confidence_json
 dna_overrides    track_id, field, value, updated_at       ← your corrections = calibration data
-rekordbox_links  track_id, rb_content_id, rb_path, imported_at   (read-only mirror)
 ```
 
 ---
@@ -286,7 +295,17 @@ Two heads were dropped after testing:
 * **Overlap measurements** use the stored per-bar features inside the two windows, relative to each track's own main section: bass presence (low share × bass fill), onset density, and the voice curve. Sections overlapping the windows come from track_segments.
 * **Score** = weighted mean of the twelve criteria (weights in `transitions.WEIGHTS`, each scaled by its confidence: key and BPM confidence, downbeat confidence), mapped to 1–100. Accepted flags remove their criterion from the mean.
 * **Preview.** FFmpeg decodes only the needed stretch of each file (`-ss`/`-t`) at 44.1 kHz and time-stretches the slave deck (`atempo`, WSOLA) or resamples it (vinyl). `atempo` shifts transients by a constant ~21 ms; the offset is measured at runtime on a synthetic kick train (per tempo ratio) and compensated, rather than hard-coded. Decks are split into three bands (zero-phase 4th-order Butterworth at 200 Hz / 2.5 kHz, mid = remainder, so bands sum back exactly) and each band follows its fader curve. B is loudness-matched by LUFS; the mix is scaled down if it would clip (no limiter).
-* **Known limitation found here:** analysed beat grids are offset from the actual kicks by different amounts per track (measured −43 to +29 ms against a low-band kick detector; up to ~95 ms between two tracks). The preview's kick alignment compensates where both decks have a steady kick; the analyser's grid placement should be revisited (Phase 3 follow-up) before cue/grid export in Phase 8.
+* **Known limitation found here:** analysed beat grids are offset from the actual kicks by different amounts per track (measured −43 to +29 ms against a low-band kick detector; up to ~95 ms between two tracks). The preview's kick alignment compensates where both decks have a steady kick; the analyser's grid placement should be revisited (Phase 3 follow-up). Phase 8 measured it against Rekordbox's grids (below).
+
+### As built (Phase 8)
+
+* **Rekordbox import** (`rekordbox.py`): `master.db` is copied (with `-wal`/`-shm` if present) to `<data>/rekordbox/master-<time>.db` and only the copy is opened, with pyrekordbox (SQLCipher key read from the local Rekordbox install). Beat grids come from each track's ANLZ `.DAT` file (PQTZ: beat number, tempo, time per beat). `rekordbox.xml` is parsed with ElementTree (TEMPO entries are expanded to beats). Matching: NFC-normalised path, then file name + size when unique. The mirror tables are replaced on each import, after a database backup.
+* **Grid comparison**: for every matched, analysed track, the median signed distance from each of our beats to Rekordbox's nearest beat (wrapped to ±½ beat), and the share of our downbeats that land within 80 ms of a Rekordbox beat 1. On this library: median +1 ms but 80% between −33 and +62 ms; 39% within 10 ms; bar starts agree on 47% of tracks. Rekordbox is not ground truth, but it is the grid the players use, so exported cues follow it.
+* **XML export** (`export.py`): Rekordbox's documented DJ_PLAYLISTS format (COLLECTION/TRACK with `file://localhost` percent-encoded Location, AverageBpm, Tonality as key name, Rating 0–255, optional TEMPO; POSITION_MARK Type 0 Num −1 for memory cues; PLAYLISTS/NODE tree keyed by TrackID). Mix cues come from `transitions.evaluate` plans (stored or suggested) via `bar_time`, then snapped to the nearest beat of a constant-tempo Rekordbox grid; a note is added when that beat is not Rekordbox's beat 1. Hot cues are written as POSITION_MARK Num 0–7 with Red/Green/Blue. Round-trip tested: the export re-imports with the same paths (including spaces and non-ASCII), playlist order, BPM, key, mix cues and hot cues.
+* **Hot cues** (`cues.py`): snapping uses Rekordbox's own beats from `rb_grids` when the track is in the Rekordbox import (so variable-tempo grids are exact), else a constant grid from Rekordbox's BPM and downbeat (older imports), else our analysed grid with downbeats from `bar_t`. API: `GET/PUT/DELETE /tracks/{id}/cues[/{num}]`, `POST /tracks/{id}/cues/from-rekordbox`.
+* **Files**: written atomically (temp file + rename); an existing target is renamed `<name>.backup-<time>.<ext>`; paths inside `~/Library/Pioneer` are refused; only `.xml`/`.m3u8`/`.m3u` names are accepted.
+* **USB**: `/Volumes` entries other than the Mac's internal disks, with `diskutil info` file system and free space. The device profile is deliberately conservative and labelled unverified for the XDJ-AZ. Copying runs in a background thread with progress, never overwrites a different file, and writes a relative M3U8.
+* **Recovery** (`db.py`): `quick_check` at start; on failure the damaged files are renamed `library.damaged-<time>.db*`, the newest backup that passes `quick_check` is copied in with SQLite's backup API, and `/health` reports what happened. `restore()` checks the chosen backup, backs up the current database, copies, then runs pending migrations. A daily backup is taken at start if the newest is over 24 h old.
 
 ## 6. Application structure
 
@@ -297,7 +316,7 @@ dj-intelligence/
     djint/
       config.py               paths, constants
       db.py                   connection, migrations, backups
-      migrations/             0001_init … 0005_transitions
+      migrations/             0001_init … 0006_rekordbox
       scanner.py              folder walk, change detection, metadata, artwork, duplicates
       jobs.py                 background job runner
       server.py               FastAPI endpoints
@@ -312,8 +331,10 @@ dj-intelligence/
       architect.py            recommendations (10 criteria, reasons, problems), peak/valley analysis
       transitions.py          transition scoring, flags, overrides, suggested mix points
       preview.py              rendered two-deck preview (FFmpeg decode/stretch, 3-band EQ automation, kick alignment)
-      (Phase 7)               critic
-      export/                 (Phase 8) rekordbox xml, m3u8, USB prep
+      rekordbox.py            read-only import from master.db (copy) or rekordbox.xml; grid comparison
+      export.py               M3U8, Rekordbox XML (with mix cues and hot cues), USB check/copy, export history
+      cues.py                 hot cues A-H: snap grid (Rekordbox's beats, else ours), edit, copy from Rekordbox
+      bench.py                timing of UI-facing operations on the real library
     tests/
   ui/                         ← React + TS (Vite)
     src/
@@ -331,10 +352,8 @@ dj-intelligence/
 4. **Explorer**: multi-axis filters, similarity, library map, overlooked tracks, near-duplicates ✅
 5. **Set Architect**: brief, spine canvas, curves, slot recommendations, peak/valley analysis ✅
 6. **Transition Lab**: pair scoring with explanations, mix points, rendered two-deck audio preview ✅
-7. **Set Critic** *(Phase 7)*
-8. **Export**: Rekordbox XML, M3U8, USB *(Phase 8)*
+7. **Export**: Rekordbox import, Rekordbox XML, M3U8, USB preparation, backups ✅
 
-Screens that are not built yet are visible in the navigation but say clearly that they are not built. They do not pretend.
 
 ---
 
@@ -363,5 +382,5 @@ Screens that are not built yet are visible in the navigation but say clearly tha
 | 4 ✅ | Explorer filters, similarity, custom tags, crates, ratings, library map (UMAP), near-duplicates (embedding-based instead of Chromaprint), overlooked tracks; model stage for mood/vocals/style | 12 tests with known inputs; checked in the app on the real library |
 | 5 ✅ | Set briefs, 9 presets, spine canvas with editable target curves, slot recommendations with reasons/problems and alternative directions, peak/valley and narrative analysis | 12 tests on a synthetic library with known values; built and checked in the app on the real library |
 | 6 ✅ | Transition scoring (12 criteria) + explanations and flags with creative overrides; adjustable mix points; offline-rendered two-track preview (key lock / vinyl, 3 approaches, EQ/bass swap, kick alignment) | 8 tests with synthetic tracks of known grids (beat placement measured in the rendered audio); checked in the app on the real library |
-| 7 | Set Critic (rule-based analysis + optional local-LLM prose) | — |
-| 8 | Rekordbox XML export/import, M3U8, USB prep, signed `.app`, recovery tests | Import XML into a **copy** of your Rekordbox library |
+| 7 | ~~Set Critic~~: removed from the plan at your request (Dec 2026) | — |
+| 8 (in progress) | ✅ Rekordbox import (read-only copy) and XML/M3U8 export, USB prep, backups/restore/recovery, benchmark. Still to do: self-contained `.app`, and the XML import checked in Rekordbox | 9 tests (XML import/round trip, grid offset measured to ±0.5 ms, cue snapping, refusals, USB profile, restore and recovery from a corrupted file); import of the real Rekordbox library (743/751 matched, master.db unchanged) |

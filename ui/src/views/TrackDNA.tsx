@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { api, artworkUrl, audioUrl, MoodAxis, TrackDetail, TrackDNA as DNA, TrackRow } from "../api";
+import { api, artworkUrl, audioUrl, CueState, MoodAxis, TrackDetail, TrackDNA as DNA, TrackRow } from "../api";
 import { fmtTime, keyName, pct } from "../format";
 import Timeline, { SECTION_COLORS } from "../components/Timeline";
+import HotCues from "../components/HotCues";
 import { Stars, TagEditor } from "../components/UserControls";
 
 export const AXES: [string, string][] = [
@@ -158,6 +159,7 @@ export default function TrackDNA({ trackId, onPick, onBack, backLabel = "Library
   const [track, setTrack] = useState<TrackDetail | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [time, setTime] = useState(0);
+  const [cueSt, setCueSt] = useState<CueState | null>(null);
   const audio = useRef<HTMLAudioElement>(null);
 
   useEffect(() => {
@@ -167,6 +169,8 @@ export default function TrackDNA({ trackId, onPick, onBack, backLabel = "Library
     setTime(0);
     api.track(trackId).then(setTrack);
     api.trackDna(trackId).then(setDna).catch((e) => setErr(e.message));
+    setCueSt(null);
+    api.cues(trackId).then(setCueSt).catch(() => undefined);
     api.opened(trackId).catch(() => undefined);
   }, [trackId]);
   const reloadDna = () => trackId != null && api.trackDna(trackId).then(setDna);
@@ -274,7 +278,9 @@ export default function TrackDNA({ trackId, onPick, onBack, backLabel = "Library
         {onFindSimilar && <button className="btn" onClick={() => onFindSimilar(track.id)}>Find similar →</button>}
       </div>
 
-      <Timeline dna={dna} voice={dna.ml?.voice_curve ?? null} time={time} onSeek={(t) => { if (audio.current) { audio.current.currentTime = t; audio.current.play(); } setTime(t); }} />
+      <Timeline dna={dna} voice={dna.ml?.voice_curve ?? null} time={time} hotCues={cueSt?.hot} onSeek={(t) => { if (audio.current) { audio.current.currentTime = t; audio.current.play(); } setTime(t); }} />
+
+      <HotCues trackId={track.id} dna={dna} audio={audio} st={cueSt} setSt={setCueSt} />
 
       <div className="dna-grid">
         <section className="panel">
