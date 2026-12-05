@@ -325,6 +325,37 @@ export interface SetOptions {
   vocals: Record<string, string>; breakdowns: string[]; axes: Record<string, string>;
 }
 
+// ---- Phase 6: Transition Lab ----
+export interface TPlan { out_bar: number; in_bar: number; bars: number }
+export interface TTrack { id: number; title: string | null; artist: string | null; bpm: number | null; key: string | null; energy: number | null;
+  drive: number | null; vocal_class: string | null; artwork_id: number | null; duration: number | null; style_primary: string | null }
+export interface TFlag { id: string; label: string; detail: string; accepted: boolean }
+export interface TDeck { n_bars: number; bar_s: number; bpm_grid: number; first_main: number; kick_first: number | null; kick_last: number | null;
+  bounds: number[]; bar_t0: number; tempo_stable: boolean; downbeat_confidence: number | null; lufs: number | null }
+export interface PreviewSettings { approach: string; gain_b_db: number; swap: number | null; master: "a" | "b"; stretch: "keylock" | "vinyl";
+  pre_bars: number; post_bars: number; match_loudness: boolean; phase_correct: boolean; nudge_ms: number }
+export interface Transition {
+  a: TTrack; b: TTrack; plan: TPlan; suggested: TPlan; custom_plan: boolean; score: number; summary: string;
+  criteria: Record<string, number>; excluded: string[]; reasons: Record<string, string>; problems: Record<string, string>;
+  flags: TFlag[]; similarity: number | null;
+  overlap: { bass_a: number; bass_b: number; density_a: number; density_b: number; voice_a: number | null; voice_b: number | null;
+    sections_a: string[]; sections_b: string[]; a_beat_bars: number; b_intro_bars: number };
+  decks: { a: TDeck; b: TDeck }; user: { rating: number | null; note: string | null; settings: PreviewSettings | null };
+  weights: Record<string, number>; labels: Record<string, string>;
+}
+export interface SetTransitionPair { from_slot: number; to_slot: number; adjacent: boolean; a: TTrack; b: TTrack; score?: number; summary?: string;
+  flags?: TFlag[]; plan?: TPlan; custom_plan?: boolean; error?: string; user?: Transition["user"] }
+export interface SetTransitions { pairs: SetTransitionPair[]; mean: number | null; weakest: [number, number][] }
+export type Pts = [number, number][];
+export interface PreviewRender {
+  url: string; approach: string; approach_note: string; duration: number; bar_s: number; pre_bars: number; post_bars: number; bars: number;
+  overlap: [number, number]; swap: number; swap_bar: number; master: "a" | "b"; stretch: string; speed: { a: number; b: number };
+  tempo_change_pct: number; half_double: boolean; pitch_semitones: number; gain_b_db: number; loudness_match_db: number;
+  decks: { a: { start: number; out_bar: number; bar_s: number }; b: { start: number; in_bar: number; bar_s: number; at: number } };
+  automation: { a: Record<"low" | "mid" | "high", Pts>; b: Record<"low" | "mid" | "high", Pts> }; plan: TPlan;
+  nudge_ms: number; phase_correct: boolean; phase: { shift_ms: number; note: string | null }; b_shift_ms: number; peak_scale_db: number; cached: boolean;
+}
+
 export const api = {
   setOptions: () => req<SetOptions>("/set-options"),
   sets: () => req<SetSummary[]>("/sets"),
@@ -335,6 +366,18 @@ export const api = {
   deleteSet: (id: number) => req<{ ok: boolean }>(`/sets/${id}`, { method: "DELETE" }),
   setSlots: (id: number, track_ids: (number | null)[]) => req<DJSet>(`/sets/${id}/slots`, { method: "PUT", body: JSON.stringify({ track_ids }) }),
   recommend: (id: number, slot: number, limit = 12) => req<Recommendation>(`/sets/${id}/recommend?slot=${slot}&limit=${limit}`),
+  // Phase 6
+  transition: (a: number, b: number, plan?: Partial<TPlan>) => {
+    const q = new URLSearchParams({ a: String(a), b: String(b) });
+    if (plan) for (const [k, v] of Object.entries(plan)) if (v != null) q.set(k, String(v));
+    return req<Transition>("/transitions/pair?" + q.toString());
+  },
+  saveTransition: (body: { a: number; b: number; plan?: Partial<TPlan>; reset_plan?: boolean; accepted?: string[]; rating?: number | null; clear_rating?: boolean; note?: string }) =>
+    req<Transition>("/transitions/pair", { method: "PUT", body: JSON.stringify(body) }),
+  setTransitions: (id: number) => req<SetTransitions>(`/sets/${id}/transitions`),
+  previewStatus: () => req<{ available: boolean; reason: string | null; approaches: Record<string, string> }>("/transitions/preview-status"),
+  renderPreview: (body: { a: number; b: number; plan: TPlan } & Partial<PreviewSettings>) =>
+    req<PreviewRender>("/transitions/preview", { method: "POST", body: JSON.stringify(body) }),
   health: () => req<{ ok: boolean; version: string; db: string }>("/health"),
   folders: () => req<Folder[]>("/folders"),
   addFolder: (path: string) => req<{ id: number }>("/folders", { method: "POST", body: JSON.stringify({ path }) }),

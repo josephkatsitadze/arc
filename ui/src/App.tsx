@@ -3,6 +3,7 @@ import { AnalysisStatus, api, ScanStatus } from "./api";
 import Dashboard from "./views/Dashboard";
 import Explorer from "./views/Explorer";
 import SetArchitect from "./views/SetArchitect";
+import TransitionLab, { LabRequest } from "./views/TransitionLab";
 import Library from "./views/Library";
 import Planned from "./views/Planned";
 import TrackDNA from "./views/TrackDNA";
@@ -15,7 +16,7 @@ const NAV: { id: ViewId; label: string; phase?: number }[] = [
   { id: "dna", label: "Track DNA" },
   { id: "explorer", label: "Explorer" },
   { id: "architect", label: "Set Architect" },
-  { id: "transitions", label: "Transition Lab", phase: 6 },
+  { id: "transitions", label: "Transition Lab" },
   { id: "critic", label: "Set Critic", phase: 7 },
   { id: "export", label: "Export", phase: 8 },
 ];
@@ -32,7 +33,9 @@ export default function App() {
   const [dnaFrom, setDnaFrom] = useState<ViewId>("library"); // where Track DNA was opened from, for Back
   // Explorer and Set Architect stay mounted (hidden) once visited, so their state survives a trip to Track DNA
   const [opened, setOpened] = useState<Set<ViewId>>(new Set());
-  useEffect(() => { if ((view === "explorer" || view === "architect") && !opened.has(view)) setOpened(new Set([...opened, view])); }, [view, opened]);
+  useEffect(() => { if ((view === "explorer" || view === "architect" || view === "transitions") && !opened.has(view)) setOpened(new Set([...opened, view])); }, [view, opened]);
+  const [labReq, setLabReq] = useState<LabRequest | null>(null);
+  const openTransition = (a: number, b: number, setId?: number) => { setLabReq({ a, b, setId, key: Date.now() }); setView("transitions"); };
   const findSimilar = (id: number) => {
     setSimilarSeed(id);
     setView("explorer");
@@ -181,12 +184,17 @@ export default function App() {
         {/* Explorer stays mounted (hidden) after the first visit so filters, results and scroll survive a trip to Track DNA */}
         {(opened.has("architect") || view === "architect") && (
           <div style={{ display: view === "architect" ? "contents" : "none" }}>
-            <SetArchitect active={view === "architect"} onOpenDna={openDna} />
+            <SetArchitect active={view === "architect"} onOpenDna={openDna} onOpenTransition={openTransition} />
           </div>
         )}
         {(opened.has("explorer") || view === "explorer") && (
           <div style={{ display: view === "explorer" ? "contents" : "none" }}>
             <Explorer active={view === "explorer"} rev={libraryRev} onOpenDna={openDna} seed={similarSeed} onSeedUsed={() => setSimilarSeed(null)} />
+          </div>
+        )}
+        {(opened.has("transitions") || view === "transitions") && (
+          <div style={{ display: view === "transitions" ? "contents" : "none" }}>
+            <TransitionLab active={view === "transitions"} onOpenDna={openDna} request={labReq} />
           </div>
         )}
         {nav.phase && <Planned id={view} label={nav.label} phase={nav.phase} />}

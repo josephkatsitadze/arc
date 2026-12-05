@@ -122,7 +122,7 @@ Identity rules:
 * `audio_md5` = the MD5 of the decoded audio that FLAC stores in its STREAMINFO block. Two FLACs with identical audio but different tags or filenames are an **exact duplicate recording**. Near-duplicates (same recording, different encode or format) need acoustic fingerprints (Phase 4).
 * Change detection = `(file_size, file_mtime)`. Unchanged files are skipped, so a rescan of 1,000 unchanged tracks takes about a second, and an interrupted scan simply resumes.
 
-### Implemented in migrations 0002 (Phase 3), 0003 (Phase 4) and 0004 (Phase 5)
+### Implemented in migrations 0002 (Phase 3), 0003 (Phase 4), 0004 (Phase 5) and 0005 (Phase 6)
 
 ```
 track_analysis     measured DSP values: bpm (+ alternatives, confidence), beat grid, grid_shift_ms,
@@ -141,6 +141,8 @@ crates             manual or smart (query_json); crate_tracks
 sets               name, preset, brief_json (the whole brief incl. stages), curves_json
                    (your drawn target curves; NULL = generated from the brief)
 set_slots          set_id, idx, track_id NULL (empty position), locked, note
+transitions        a_id, b_id (PK): your mix points (out_bar, in_bar, bars; NULL = suggested), flags you accepted as
+                   intentional, last preview settings, rating, note. Scores are recomputed, never stored.
 ```
 
 Large arrays (waveform, curves, voice curve, embeddings) live in `features/<id>.npz` and `<id>.ml.npz`, not in SQLite.
@@ -165,7 +167,6 @@ track_dna        track_id PK, model_version,
                  genre_primary, genre_secondary_json, embedding_blob (for similarity),
                  confidence_json
 dna_overrides    track_id, field, value, updated_at       ← your corrections = calibration data
-transitions      from_track, to_track, score, breakdown_json, explanation, user_rating
 rekordbox_links  track_id, rb_content_id, rb_path, imported_at   (read-only mirror)
 ```
 
@@ -279,6 +280,14 @@ Two heads were dropped after testing:
 * **Recommendations** score each candidate for a position on character, energy, drive, emotion, groove, BPM, harmony, texture, structure and narrative (weights in `architect.WEIGHTS`), averaged over the criteria that can be judged. Avoided atmospheres cost 15 %. Copies of placed tracks are excluded by name and by embedding similarity. Each candidate carries reasons and problems in plain language; six "other directions" offer alternatives (more energy, gentler, darker, brighter, deeper, a change of sound). Nothing is placed automatically.
 * **Analysis** finds peaks and valleys by prominence and reports early peaks, long high plateaus the brief did not ask for, missing contrast, too many dips or long breakdowns, valleys that build anticipation (or lead nowhere), a repetitive second half (embedding coherence), a disconnected or abrupt ending, and abrupt energy/tempo/key steps, plus a verdict per narrative stage. An unfinished set is judged so far: the ending only once the last position is filled.
 
+### As built (Phase 6)
+
+* **Plan.** A transition is judged for concrete mix points: A's bar where the overlap starts, B's bar landing on it, and the overlap length. Sections start on a 4-bar grid from each track's first downbeat (checked: all 7,206 section starts in this library), so the suggestion is snapped to it: the overlap ends at A's last kick (rounded down to the phrase) and lasts as long as B's intro (8–32 bars), so B's main section arrives as A leaves.
+* **Overlap measurements** use the stored per-bar features inside the two windows, relative to each track's own main section: bass presence (low share × bass fill), onset density, and the voice curve. Sections overlapping the windows come from track_segments.
+* **Score** = weighted mean of the twelve criteria (weights in `transitions.WEIGHTS`, each scaled by its confidence: key and BPM confidence, downbeat confidence), mapped to 1–100. Accepted flags remove their criterion from the mean.
+* **Preview.** FFmpeg decodes only the needed stretch of each file (`-ss`/`-t`) at 44.1 kHz and time-stretches the slave deck (`atempo`, WSOLA) or resamples it (vinyl). `atempo` shifts transients by a constant ~21 ms; the offset is measured at runtime on a synthetic kick train (per tempo ratio) and compensated, rather than hard-coded. Decks are split into three bands (zero-phase 4th-order Butterworth at 200 Hz / 2.5 kHz, mid = remainder, so bands sum back exactly) and each band follows its fader curve. B is loudness-matched by LUFS; the mix is scaled down if it would clip (no limiter).
+* **Known limitation found here:** analysed beat grids are offset from the actual kicks by different amounts per track (measured −43 to +29 ms against a low-band kick detector; up to ~95 ms between two tracks). The preview's kick alignment compensates where both decks have a steady kick; the analyser's grid placement should be revisited (Phase 3 follow-up) before cue/grid export in Phase 8.
+
 ## 6. Application structure
 
 ```
@@ -288,7 +297,7 @@ dj-intelligence/
     djint/
       config.py               paths, constants
       db.py                   connection, migrations, backups
-      migrations/             0001_init … 0004_sets
+      migrations/             0001_init … 0005_transitions
       scanner.py              folder walk, change detection, metadata, artwork, duplicates
       jobs.py                 background job runner
       server.py               FastAPI endpoints
@@ -301,7 +310,9 @@ dj-intelligence/
       userdata.py             tags, crates, ratings
       sets.py                 set briefs, presets, stages, target curves, slot storage
       architect.py            recommendations (10 criteria, reasons, problems), peak/valley analysis
-      (Phase 6–7)             transitions, critic
+      transitions.py          transition scoring, flags, overrides, suggested mix points
+      preview.py              rendered two-deck preview (FFmpeg decode/stretch, 3-band EQ automation, kick alignment)
+      (Phase 7)               critic
       export/                 (Phase 8) rekordbox xml, m3u8, USB prep
     tests/
   ui/                         ← React + TS (Vite)
@@ -319,7 +330,7 @@ dj-intelligence/
 3. **Track DNA**: per-track profile, waveform, structure, radar ✅
 4. **Explorer**: multi-axis filters, similarity, library map, overlooked tracks, near-duplicates ✅
 5. **Set Architect**: brief, spine canvas, curves, slot recommendations, peak/valley analysis ✅
-6. **Transition Lab**: pair scoring and real two-deck audio preview *(Phase 6)*
+6. **Transition Lab**: pair scoring with explanations, mix points, rendered two-deck audio preview ✅
 7. **Set Critic** *(Phase 7)*
 8. **Export**: Rekordbox XML, M3U8, USB *(Phase 8)*
 
@@ -351,6 +362,6 @@ Screens that are not built yet are visible in the navigation but say clearly tha
 | 3 ✅ | Essentia/librosa analysis workers; BPM/key/loudness/waveform; energy & drive curves; structure; Track DNA screen with confidence & editing | Against file tags: BPM 190/200 equal (+6 within 1 BPM); key 94/179 exact, +57 fifth/parallel/relative. Disagreements reviewed in the Dashboard validation panel |
 | 4 ✅ | Explorer filters, similarity, custom tags, crates, ratings, library map (UMAP), near-duplicates (embedding-based instead of Chromaprint), overlooked tracks; model stage for mood/vocals/style | 12 tests with known inputs; checked in the app on the real library |
 | 5 ✅ | Set briefs, 9 presets, spine canvas with editable target curves, slot recommendations with reasons/problems and alternative directions, peak/valley and narrative analysis | 12 tests on a synthetic library with known values; built and checked in the app on the real library |
-| 6 | Transition scoring + explanations; offline-rendered two-track preview with EQ/bass swap | — |
+| 6 ✅ | Transition scoring (12 criteria) + explanations and flags with creative overrides; adjustable mix points; offline-rendered two-track preview (key lock / vinyl, 3 approaches, EQ/bass swap, kick alignment) | 8 tests with synthetic tracks of known grids (beat placement measured in the rendered audio); checked in the app on the real library |
 | 7 | Set Critic (rule-based analysis + optional local-LLM prose) | — |
 | 8 | Rekordbox XML export/import, M3U8, USB prep, signed `.app`, recovery tests | Import XML into a **copy** of your Rekordbox library |

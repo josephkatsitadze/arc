@@ -13,7 +13,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from . import architect, config, db, dna, explorer, library, logs, sets, userdata
+from . import architect, config, db, dna, explorer, library, logs, preview, sets, transitions, userdata
 from .jobs import jobs
 
 log = logging.getLogger(__name__)
@@ -421,6 +421,98 @@ def sets_recommend(set_id: int, slot: int, limit: int = 12):
     with db.session() as c:
         s = _set(c, set_id)
         return _bad(lambda: architect.recommend(c, s, slot, max(1, min(limit, 50))))
+
+
+# ---- Transition Lab (Phase 6) ----------------------------------------------
+class PlanIn(BaseModel):
+    out_bar: int | None = None
+    in_bar: int | None = None
+    bars: int | None = None
+
+
+class TransitionIn(BaseModel):
+    a: int
+    b: int
+    plan: PlanIn | None = None
+    reset_plan: bool = False
+    accepted: list[str] | None = None
+    rating: int | None = None
+    clear_rating: bool = False
+    note: str | None = None
+
+
+class PreviewIn(BaseModel):
+    a: int
+    b: int
+    plan: PlanIn | None = None
+    approach: str = "blend"
+    gain_b_db: float = 0.0
+    swap: float | None = None
+    master: str = "a"
+    stretch: str = "keylock"
+    pre_bars: int = 8
+    post_bars: int = 8
+    match_loudness: bool = True
+    phase_correct: bool = True
+    nudge_ms: float = 0.0
+
+
+@app.get("/transitions/pair")
+def transition_pair(a: int, b: int, out_bar: int | None = None, in_bar: int | None = None, bars: int | None = None):
+    with db.session() as c:
+        return _bad(lambda: transitions.evaluate(c, a, b, {"out_bar": out_bar, "in_bar": in_bar, "bars": bars}))
+
+
+@app.put("/transitions/pair")
+def transition_save(body: TransitionIn):
+    with db.session() as c:
+        def go():
+            transitions.save(c, body.a, body.b, plan=body.plan.model_dump() if body.plan else None,
+                             reset_plan=body.reset_plan, accepted=body.accepted, rating=body.rating,
+                             clear_rating=body.clear_rating, note=body.note)
+            return transitions.evaluate(c, body.a, body.b)
+        return _bad(go)
+
+
+@app.get("/sets/{set_id}/transitions")
+def set_transitions(set_id: int):
+    with db.session() as c:
+        s = _set(c, set_id)
+        return transitions.for_set(c, s)
+
+
+@app.get("/transitions/preview-status")
+def preview_status():
+    why = preview.available()
+    return {"available": why is None, "reason": why, "approaches": preview.APPROACHES}
+
+
+@app.post("/transitions/preview")
+def transition_preview(body: PreviewIn):
+    with db.session() as c:
+        def go():
+            e = transitions.evaluate(c, body.a, body.b, body.plan.model_dump() if body.plan else None)
+            r = preview.render(c, body.a, body.b, e["plan"], approach=body.approach, gain_b_db=body.gain_b_db,
+                               swap=body.swap, master=body.master, stretch=body.stretch, pre_bars=body.pre_bars,
+                               post_bars=body.post_bars, match_loudness=body.match_loudness,
+                               phase_correct=body.phase_correct, nudge_ms=body.nudge_ms)
+            transitions.save(c, body.a, body.b, settings={k: v for k, v in body.model_dump().items()
+                                                          if k in ("approach", "gain_b_db", "swap", "master", "stretch",
+                                                                   "pre_bars", "post_bars", "match_loudness",
+                                                                   "phase_correct", "nudge_ms")})
+            return r
+        try:
+            return _bad(go)
+        except RuntimeError as ex:
+            raise HTTPException(503, str(ex))
+
+
+@app.get("/previews/{name}")
+def preview_file(name: str):
+    p = config.PREVIEW_DIR / name
+    if not name.endswith(".wav") or "/" in name or ".." in name or not p.exists():
+        raise HTTPException(404, "preview not found (it may have been cleared from the cache)")
+    return FileResponse(p, media_type="audio/wav")
 
 
 @app.post("/client-log")

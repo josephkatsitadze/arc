@@ -16,6 +16,7 @@ DB_PATH = DATA_DIR / "library.db"
 ARTWORK_DIR = DATA_DIR / "artwork"
 BACKUP_DIR = DATA_DIR / "backups"
 FEATURE_DIR = DATA_DIR / "features"
+PREVIEW_DIR = DATA_DIR / "previews"   # rendered transition previews (disposable cache)
 MAX_BACKUPS = 20
 
 AUDIO_EXTENSIONS = {
@@ -25,5 +26,5 @@ FOLDER_ART_NAMES = ("cover.jpg", "cover.png", "folder.jpg", "folder.png", "front
 
 
 def ensure_dirs() -> None:
-    for d in (DATA_DIR, ARTWORK_DIR, BACKUP_DIR, FEATURE_DIR, LOG_DIR):
+    for d in (DATA_DIR, ARTWORK_DIR, BACKUP_DIR, FEATURE_DIR, PREVIEW_DIR, LOG_DIR):
         d.mkdir(parents=True, exist_ok=True)

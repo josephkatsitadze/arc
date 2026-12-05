@@ -9,7 +9,9 @@ const fmtMin = (m: number) => `${Math.floor(m / 60)}:${String(Math.round(m % 60)
 const DRAG_TRACK = "application/x-djint-track";
 const DRAG_SLOT = "application/x-djint-slot";
 
-export default function SetArchitect({ active = true, onOpenDna }: { active?: boolean; onOpenDna: (id: number) => void }) {
+export default function SetArchitect({ active = true, onOpenDna, onOpenTransition }: {
+  active?: boolean; onOpenDna: (id: number) => void; onOpenTransition?: (a: number, b: number, setId: number) => void;
+}) {
   const [opts, setOpts] = useState<SetOptions | null>(null);
   const [facets, setFacets] = useState<Facets | null>(null);
   const [list, setList] = useState<SetSummary[]>([]);
@@ -115,7 +117,8 @@ export default function SetArchitect({ active = true, onOpenDna }: { active?: bo
               onCurve={(name, pts) => run(api.updateSet(set.id, { curves: { [name]: pts } }))}
               onResetCurve={(name) => run(api.updateSet(set.id, { reset_curves: [name] }))} />
             <SlotStrip set={set} slot={slot} highlight={highlight} onSlot={setSlot} onPlace={place} onMove={move} onClear={clear}
-              onRemoveSlot={removeSlot} onAddSlot={addSlot} onOpenDna={onOpenDna} />
+              onRemoveSlot={removeSlot} onAddSlot={addSlot} onOpenDna={onOpenDna}
+              onOpenTransition={onOpenTransition && ((a, b) => onOpenTransition(a, b, set.id))} />
             <NowPlaying active={active} onOpenDna={onOpenDna} />
           </div>
           <aside className="ar-side">
@@ -398,9 +401,10 @@ function Spine({ set, slot, highlight, onSlot, onPlace, onCurve, onResetCurve }:
 }
 
 // -------------------------------------------------------------- slot strip ---
-function SlotStrip({ set, slot, highlight, onSlot, onPlace, onMove, onClear, onRemoveSlot, onAddSlot, onOpenDna }: {
+function SlotStrip({ set, slot, highlight, onSlot, onPlace, onMove, onClear, onRemoveSlot, onAddSlot, onOpenDna, onOpenTransition }: {
   set: DJSet; slot: number | null; highlight: number[]; onSlot: (i: number) => void; onPlace: (id: number, at: number) => void;
   onMove: (from: number, to: number) => void; onClear: (i: number) => void; onRemoveSlot: (i: number) => void; onAddSlot: () => void; onOpenDna: (id: number) => void;
+  onOpenTransition?: (a: number, b: number) => void;
 }) {
   const [over, setOver] = useState<number | null>(null);
   const strip = useRef<HTMLDivElement>(null);
@@ -437,9 +441,11 @@ function SlotStrip({ set, slot, highlight, onSlot, onPlace, onMove, onClear, onR
                 <span className="accent" title="drive">D{s.track.drive?.toFixed(1)}</span>
               </div>
               {s.step && (
-                <div className={"sc-step small" + ((s.step.key && !KEY_OK.has(s.step.key)) || (s.step.bpm_pct ?? 0) > 4 ? " bad" : "")}>
+                <button className={"sc-step small" + ((s.step.key && !KEY_OK.has(s.step.key)) || (s.step.bpm_pct ?? 0) > 4 ? " bad" : "")}
+                  title="Open this transition in the Transition Lab"
+                  onClick={(e) => { e.stopPropagation(); const prev = set.slots[s.idx - 1]?.track; if (prev && s.track && onOpenTransition) onOpenTransition(prev.id, s.track.id); }}>
                   ← {s.step.key ?? "?"} · {s.step.bpm_pct ?? "?"}%{s.step.energy != null ? ` · E${s.step.energy > 0 ? "+" : ""}${s.step.energy}` : ""}
-                </div>
+                </button>
               )}
               <button className="sc-x" onClick={(e) => { e.stopPropagation(); onClear(s.idx); }} aria-label={`Remove ${s.track.title} from position ${s.idx + 1}`}>✕</button>
             </>

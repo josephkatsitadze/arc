@@ -2,13 +2,14 @@
 
 A local, offline macOS app that analyses a DJ library and helps build DJ sets. Built for Apple Silicon.
 
-**Status:** Phase 5 of 8. Working now:
+**Status:** Phase 6 of 8. Working now:
 - the library foundation (Phase 2);
 - audio analysis and Track DNA (Phase 3);
 - the Explorer, with mood and vocal detection, similarity, tags, crates, ratings, a library map and overlooked tracks (Phase 4);
-- the Set Architect: set briefs, a spine of target curves, explained track recommendations and peak/valley analysis (Phase 5).
+- the Set Architect: set briefs, a spine of target curves, explained track recommendations and peak/valley analysis (Phase 5);
+- the Transition Lab: every transition scored and explained, adjustable mix points, and a rendered audio preview of the real files (Phase 6).
 
-Transition Lab, Set Critic and Export are in the sidebar and say clearly that they are not built yet.
+Set Critic and Export are in the sidebar and say clearly that they are not built yet.
 
 Design and roadmap: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 
@@ -30,7 +31,7 @@ Everything below is already installed on this Mac; listed for reinstalling.
 | uv (Python manager) | `brew install uv` |
 | Node 20+ | `brew install node` (or nvm) |
 | Rust | `brew install rust` (or rustup) |
-| FFmpeg | `brew install ffmpeg` (fallback tag reader; preview rendering later) |
+| FFmpeg | `brew install ffmpeg` (fallback tag reader; decodes and time-stretches the transition previews) |
 
 ## First-time setup
 
@@ -161,6 +162,15 @@ Measured on this M2 Max with `~/Music/DJ Library` (1,045 files, 41 GB): first fu
 - **Recommendations, never auto-fill.** Click a position to get candidates scored on ten criteria (character, energy, drive, emotion, groove, BPM, harmony, texture, structure, narrative). Each comes with the reasons it fits and the problems it has, plus alternatives in other directions. Nothing is placed until you place it.
 - **Peak and valley analysis.** Flags early peaks, energy that stays high too long, missing contrast, too many dips, valleys that build anticipation, a repetitive second half, a disconnected closing, abrupt changes and key clashes. An unfinished set is judged so far: the ending is only judged once the last position is filled.
 - Sets are stored in the app database (migration 0004). Your music files are not touched.
+
+## What Phase 6 does (Transition Lab)
+
+- **Every pair of consecutive tracks in a set is scored 1–100**, or any two tracks you pick. The score comes from twelve criteria: BPM difference, harmonic relationship, energy and drive difference, mood and groove compatibility, frequency density and bassline interaction in the overlap, vocal overlap, structural compatibility, available intro/outro and phrase alignment. Each criterion says why, in words.
+- **Flags** for abrupt energy changes, conflicting basslines, vocal overlap, very similar tracks back to back, near-identical arrangements, harmonic clashes, off-phrase mix points and large tempo changes. None are rules: tick "intentional" and that criterion stops counting against the score (harmonic mixing is not mandatory).
+- **Mix points.** The suggestion puts B's intro under A's last beat-driven bars, on the 4-bar phrase grid. Click either track's overview to move the mix-out or mix-in point (snaps to 4 bars; hold ⌥ for single bars) and choose the overlap length. Your choices are kept per pair.
+- **Audio preview.** Renders both original files mixed (read-only, via FFmpeg) to a WAV in `<data>/previews`: beat-matched to A's or B's tempo with key lock or vinyl-style, B's downbeat on A's, loudness-matched, with three approaches to compare (long blend with bass swap, EQ blend, cut). Swap bar, B's level, pre/post-roll and a manual nudge are adjustable; switching versions keeps the playback position. The mix view shows both decks' real waveforms with the fader moves.
+- **Beat alignment, measured.** Beat grids can sit tens of ms off the actual kicks (up to ~95 ms between tracks in this library). With "align kicks" on, the preview measures where each deck's kicks really are (A before the overlap, B after it) and moves B onto A's; when either deck has no steady kick there it uses the grids and says so. The nudge control is for your ears to have the final word.
+- Tested with synthetic kick tracks of known tempo and phase: rendered kicks land within 12 ms (key lock) and 4 ms (vinyl) of the grid, and a grid deliberately misplaced by 60 ms is corrected to within 3 ms.
 
 ## Licences
 
