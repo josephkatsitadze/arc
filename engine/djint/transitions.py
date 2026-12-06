@@ -14,6 +14,7 @@ and an accepted problem no longer counts against the score.
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 
 import numpy as np
@@ -519,3 +520,116 @@ def for_set(conn: sqlite3.Connection, s: dict) -> dict:
     weakest = sorted((p for p in pairs if "score" in p), key=lambda p: p["score"])[:3]
     return {"pairs": pairs, "mean": round(float(np.mean(scored)), 1) if scored else None,
             "weakest": [(p["from_slot"], p["to_slot"]) for p in weakest]}
+
+
+# ------------------------------------------------------------- mix mode ---
+SAME_SONG_SIMILARITY = 0.98     # sound similarity at which two files are taken to be the same recording
+DIRECTIONS = {"any": "any energy", "lift": "more energy", "hold": "about the same energy", "cool": "less energy"}
+
+
+def tempo_change(a_bpm: float, b_bpm: float) -> tuple[float, str]:
+    """Smallest % tempo change to play B at A's tempo, counting half and double time."""
+    opts = [(b_bpm * m / a_bpm - 1) * 100 for m in (1, 2, 0.5)]
+    i = int(np.argmin(np.abs(opts)))
+    return float(opts[i]), ("", "B in double time", "B in half time")[i]
+
+
+def _same_song(a: dict, b: dict) -> bool:
+    norm = lambda x: re.sub(r"\s*[\(\[](original|extended)( mix)?[\)\]]\s*$", "", (x or "").strip().lower())  # noqa: E731
+    return bool(a["title"]) and norm(a["title"]) == norm(b["title"]) and norm(a["artist"]) == norm(b["artist"])
+
+
+def next_tracks(conn: sqlite3.Connection, a_id: int, *, limit: int = 12, direction: str = "any",
+                max_tempo_change: float = 6.0, include_rated_low: bool = False, compatible_keys: bool = False) -> dict:
+    """Mix mode: the tracks that mix best out of A, scored with the full transition rules.
+
+    Every analysed track whose tempo is within max_tempo_change % of A's (half and double time count)
+    and that fits the energy direction is scored as A → B, with its phrase-aligned default plan (or the
+    plan you saved for that pair). Transitions you rated 1 or 2 stars are left out unless include_rated_low;
+    with compatible_keys, so are pairs whose keys clash (unless you accepted the clash for that pair)."""
+    if direction not in DIRECTIONS:
+        raise ValueError("direction must be any, lift, hold or cool")
+    if not 0 < max_tempo_change <= 20:
+        raise ValueError("the tempo range must be between 0 and 20 %")
+    ix = explorer.index(conn)
+    if a_id not in ix.pos:
+        raise ValueError(f"track {a_id} is not in the library")
+    ra = ix.rows[ix.pos[a_id]]
+    if not ra["analysed"] or not ra["bpm"]:
+        raise ValueError(f"“{ra['title']}” is not analysed yet")
+    A = deck(conn, ix, a_id)                               # fails early, with its reason, if A cannot be mixed
+    low = {r[0] for r in conn.execute("SELECT b_id FROM transitions WHERE a_id=? AND rating <= 2", (a_id,))}
+    skipped = {"tempo": 0, "energy": 0, "key": 0, "rated_low": 0, "not_analysed": 0, "same_song": 0}
+    out = []
+    for rb in ix.rows:
+        if rb["id"] == a_id:
+            continue
+        # another copy of the same recording is not a mix
+        if _same_song(ra, rb) or (ix.has_emb[A["i"]] and ix.has_emb[ix.pos[rb["id"]]]
+                                  and float(ix.emb[A["i"]] @ ix.emb[ix.pos[rb["id"]]]) >= SAME_SONG_SIMILARITY):
+            skipped["same_song"] += 1
+            continue
+        if not rb["analysed"] or not rb["bpm"]:
+            skipped["not_analysed"] += 1
+            continue
+        pct, how = tempo_change(ra["bpm"], rb["bpm"])
+        if abs(pct) > max_tempo_change:
+            skipped["tempo"] += 1
+            continue
+        dE = (rb["energy"] - ra["energy"]) if rb["energy"] is not None and ra["energy"] is not None else 0.0
+        if (direction == "lift" and dE < 0.3) or (direction == "cool" and dE > -0.3) or (direction == "hold" and abs(dE) > 0.8):
+            skipped["energy"] += 1
+            continue
+        if rb["id"] in low and not include_rated_low:
+            skipped["rated_low"] += 1
+            continue
+        try:
+            e = evaluate(conn, a_id, rb["id"])
+            B = deck(conn, ix, rb["id"])
+        except ValueError:
+            skipped["not_analysed"] += 1
+            continue
+        if compatible_keys and any(f["id"] == "harmonic_clash" and not f["accepted"] for f in e["flags"]):
+            skipped["key"] += 1
+            continue
+        p = e["plan"]
+        out.append({
+            "b": e["b"], "score": e["score"], "summary": e["summary"], "plan": p, "custom_plan": e["custom_plan"],
+            "cues": {"a_out": round(bar_time(A, p["out_bar"]), 3), "b_in": round(bar_time(B, p["in_bar"]), 3),
+                     "a_out_bar": p["out_bar"] + 1, "b_in_bar": p["in_bar"] + 1, "bars": p["bars"]},
+            "tempo_change": round(pct, 1), "tempo_note": how, "energy_change": round(dE, 1),
+            "harmony": e["reasons"].get("harmony") or e["problems"].get("harmony"),
+            "flags": [f for f in e["flags"] if not f["accepted"]],
+            "rating": e["user"]["rating"], "note": e["user"]["note"],
+        })
+    out.sort(key=lambda x: -x["score"])
+    return {"a": _brief(ra), "direction": direction, "max_tempo_change": max_tempo_change,
+            "considered": len(out), "skipped": skipped, "suggestions": out[:limit]}
+
+
+def save_mix_cues(conn: sqlite3.Connection, a_id: int, b_id: int) -> dict:
+    """Put the pair's mix points on hot cues: 'Out → <B>' on A and 'In ← <A>' on B, each in its first
+    empty pad (or nothing new, when a cue is already on that beat)."""
+    from . import cues
+    e = evaluate(conn, a_id, b_id)
+    ix = explorer.index(conn)
+    p = e["plan"]
+    A, B = deck(conn, ix, a_id), deck(conn, ix, b_id)
+    todo = ((a_id, bar_time(A, p["out_bar"]), f"Out → {e['b']['title'] or 'B'}", "orange", e["a"]),
+            (b_id, bar_time(B, p["in_bar"]), f"In ← {e['a']['title'] or 'A'}", "aqua", e["b"]))
+    for tid, _, _, _, info in todo:                         # check both before changing either
+        hot = cues.state(conn, tid)["hot"]
+        if len(hot) >= 8:
+            raise ValueError(f"all 8 hot cue pads of “{info['title']}” are taken: free one in Track DNA")
+    placed = []
+    for tid, t, name, color, _ in todo:
+        st = cues.state(conn, tid)
+        at = cues.snap(cues.grid(conn, tid), t, "beat")
+        same = next((h for h in st["hot"] if abs(h["start"] - at) < 0.05), None)
+        if same is not None:
+            placed.append({"track_id": tid, "pad": same["pad"], "start": same["start"], "name": same["name"], "existing": True})
+            continue
+        num = min(n for n in range(8) if n not in {h["num"] for h in st["hot"]})
+        h = next(h for h in cues.set_cue(conn, tid, num, t, name=name[:40], color=color, snap_mode="beat")["hot"] if h["num"] == num)
+        placed.append({"track_id": tid, "pad": h["pad"], "start": h["start"], "name": h["name"], "existing": False})
+    return {"placed": placed}

@@ -166,12 +166,24 @@ export default function HotCues({ trackId, dna, audio, st, setSt }: {
   const [sel, setSel] = useState<number | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const [warns, setWarns] = useState<string[]>([]);
   const [name, setName] = useState("");
 
   const byNum = useMemo(() => new Map((st?.hot ?? []).map((h) => [h.num, h])), [st]);
   const cur = sel != null ? byNum.get(sel) ?? null : null;
   useEffect(() => setName(cur?.name ?? ""), [cur?.num, cur?.name]);
-  useEffect(() => { setSel(null); setMsg(null); setErr(null); }, [trackId]);
+  useEffect(() => { setSel(null); setMsg(null); setErr(null); setWarns([]); }, [trackId]);
+
+  const auto = async (mode: "fill" | "redo") => {
+    const r = await run(api.autoCues(trackId, mode));
+    if (!r) return;
+    setWarns(r.warnings ?? []);
+    const n = r.placed ?? 0;
+    setMsg(n
+      ? `Placed ${n} automatic cue${n === 1 ? "" : "s"} from the structure analysis${r.skipped ? `; ${r.skipped} more did not fit in the free pads` : ""}. Click a pad to see why it is there. Moving, renaming or recolouring one makes it yours.`
+      : mode === "fill" && (st?.hot.length ?? 0) >= 8 ? "All 8 pads are taken; nothing placed." : "No new points to place: your cues already cover them.");
+    if (n) setSel(null);
+  };
 
   const run = async (p: Promise<CueState>) => {
     try {
@@ -228,6 +240,7 @@ export default function HotCues({ trackId, dna, audio, st, setSt }: {
 
   if (!st) return <section className="panel hotcues"><p className="faint small">Loading hot cues…</p></section>;
   const rbHot = st.rekordbox.filter((q) => q.kind.startsWith("hot"));
+  const nAuto = st.hot.filter((h) => h.auto).length;
   const gridLabel = st.grid.source === "rekordbox" ? "Rekordbox's grid" : st.grid.source === "ours" ? "our analysed grid" : "no grid";
 
   return (
@@ -244,6 +257,13 @@ export default function HotCues({ trackId, dna, audio, st, setSt }: {
             <button key={s} className={snap === s ? "on" : ""} onClick={() => setSnap(s)}>{s === "off" ? "free" : s}</button>
           ))}
         </span>
+        <button className="btn small" disabled={st.hot.length >= 8}
+          title="Put cues at the intro, drops, breakdowns, build-ups, the kick coming in, the mix-out point and the outro, in empty pads only. Your own cues are never moved."
+          onClick={() => auto("fill")}>Auto cues</button>
+        {nAuto > 0 && (
+          <button className="btn small ghost" title="Replace the automatic cues (for example after re-analysing). Cues you placed or edited stay."
+            onClick={() => auto("redo")}>Redo auto</button>
+        )}
         {rbHot.length > 0 && (
           <button className="btn small" title="Copy the hot cues Rekordbox has for this track into empty pads"
             onClick={async () => {
@@ -261,9 +281,10 @@ export default function HotCues({ trackId, dna, audio, st, setSt }: {
           return (
             <button key={letter} className={"pad" + (h ? " set" : "") + (sel === num ? " sel" : "")}
               style={h ? { borderColor: h.color ?? undefined, ["--pad" as string]: h.color ?? "#28e214" } : undefined}
-              title={h ? `Jump to ${letter} and play (key ${num + 1})` : `Set ${letter} at the playhead (key ${num + 1})`}
+              title={h ? `Jump to ${letter} and play (key ${num + 1})${h.auto && h.note ? `\nAutomatic: ${h.note}` : ""}` : `Set ${letter} at the playhead (key ${num + 1})`}
               onClick={() => press(num)}>
               <span className="pad-l">{letter}</span>
+              {h?.auto ? <span className="pad-auto">auto</span> : null}
               {h ? <><span className="pad-t mono">{fmtTime(h.start)}</span><span className="pad-n">{h.name ?? ""}</span></>
                 : <span className="pad-t faint">set</span>}
             </button>
@@ -275,7 +296,7 @@ export default function HotCues({ trackId, dna, audio, st, setSt }: {
         <div className="cue-edit">
           <span className="strong">{cur.pad}</span>
           <span className="mono small">{fmtCue(cur.start)}</span>
-          <span className="faint small">{cur.grid === "off" ? "free" : cur.grid === "rekordbox" ? "on Rekordbox's grid" : "on our grid"}</span>
+          <span className="faint small">{cur.grid === "off" ? "free" : cur.grid === "rekordbox" ? "on Rekordbox's grid" : "on our grid"}{cur.auto ? " · automatic" : ""}</span>
           <input className="cue-name" placeholder="name (optional)" value={name} maxLength={40}
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
@@ -295,12 +316,14 @@ export default function HotCues({ trackId, dna, audio, st, setSt }: {
           <button className="btn small" onClick={() => setAt(cur.num, now())} title={`Move ${cur.pad} to the playhead (Shift+${cur.num + 1})`}>Move to playhead</button>
           <button className="btn small" onClick={() => jump(cur.start, false)}>Cue</button>
           <button className="btn small danger" onClick={async () => { await run(api.deleteCue(trackId, cur.num)); setSel(null); }}>Delete</button>
+          {cur.note && <span className="cue-why">{cur.auto ? "Placed automatically: " : "Originally placed automatically: "}{cur.note}. From the structure analysis, which is a heuristic: check it by ear.</span>}
         </div>
       ) : (
         <p className="faint small">Click an empty pad (or press 1–8) to drop a cue at the playhead; it snaps to the nearest {snap === "off" ? "point (no snap)" : snap}. Click a set pad to jump there. Shift+1–8 moves a pad to the playhead.</p>
       )}
       {err && <div className="err small">{err}</div>}
       {msg && <div className="faint small">{msg}</div>}
+      {warns.map((w) => <div key={w} className="warn-t small cue-warn">{w}</div>)}
       <p className="faint small">
         Saved in ARC only; your music files are not touched. They go to Rekordbox through Rekordbox &amp; USB → Rekordbox XML.
         Dashed grey lines are the cues Rekordbox already has{st.in_rekordbox ? "" : " (none: this track is not in the Rekordbox import)"}.

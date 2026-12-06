@@ -211,6 +211,7 @@ function XmlExport({ sources, dir, onDone }: { sources: ExportSource[]; dir: str
   const [cues, setCues] = useState(true);
   const [grid, setGrid] = useState(false);
   const [hot, setHot] = useState(true);
+  const [autoC, setAutoC] = useState(false);
   const [busy, setBusy] = useState(false);
   const [res, setRes] = useState<(ExportResult & { kind: string }) | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -225,7 +226,7 @@ function XmlExport({ sources, dir, onDone }: { sources: ExportSource[]; dir: str
     setBusy(true);
     try {
       const r = kind === "xml"
-        ? await api.exportXml({ sources: chosen, path, bpm_key: bpmKey, cues, grid, hot_cues: hot })
+        ? await api.exportXml({ sources: chosen, path, bpm_key: bpmKey, cues, grid, hot_cues: hot, auto_cues: hot && autoC })
         : await api.exportM3u8(chosen[0], path);
       setRes({ ...r, kind });
       onDone();
@@ -248,6 +249,8 @@ function XmlExport({ sources, dir, onDone }: { sources: ExportSource[]; dir: str
           <span className="faint small"> (from the Transition Lab plans, on Rekordbox's grid where imported)</span></label>
         <label><input type="checkbox" checked={hot} onChange={(e) => setHot(e.target.checked)} /> Your hot cues A–H
           <span className="faint small"> (set in Track DNA, with their names and colours)</span></label>
+        <label className="sub"><input type="checkbox" checked={hot && autoC} disabled={!hot} onChange={(e) => setAutoC(e.target.checked)} /> Automatic hot cues for tracks without cues of your own
+          <span className="faint small"> (intro, kick in, breakdown, build-up, drop, mix out, outro; from the structure analysis, saved in ARC so you can check and edit them in Track DNA)</span></label>
         <label><input type="checkbox" checked={grid} onChange={(e) => setGrid(e.target.checked)} /> Our beat grid
           <span className="warn-t small"> not recommended: our grids are often tens of ms off Rekordbox's. Rekordbox analyses the grid itself when this is off.</span></label>
       </div>
@@ -256,7 +259,7 @@ function XmlExport({ sources, dir, onDone }: { sources: ExportSource[]; dir: str
         <div className="xres">
           <p><span className="ok-t">Written</span> <span className="mono">{res.path}</span>{" "}
             <button className="btn small ghost" onClick={() => api.revealExport(res.path)}>Show in Finder</button></p>
-          <p className="dim small">{res.tracks} tracks{res.cues != null ? ` · ${res.cues} cue points` : ""}{res.hot_cues ? ` · ${res.hot_cues} hot cues` : ""}{res.grids ? ` · ${res.grids} grids` : ""}
+          <p className="dim small">{res.tracks} tracks{res.cues != null ? ` · ${res.cues} cue points` : ""}{res.hot_cues ? ` · ${res.hot_cues} hot cues` : ""}{res.auto_cues ? ` (${res.auto_cues.cues} placed automatically on ${res.auto_cues.tracks} track${res.auto_cues.tracks === 1 ? "" : "s"}${res.auto_cues.skipped_with_own_cues ? `; ${res.auto_cues.skipped_with_own_cues} kept your own cues` : ""}${res.auto_cues.not_analysed ? `; ${res.auto_cues.not_analysed} not analysed` : ""})` : ""}{res.grids ? ` · ${res.grids} grids` : ""}
             {res.backup ? <> · the previous file was kept as <span className="mono">{res.backup}</span></> : null}</p>
           {res.missing.length > 0 && <p className="err small">{res.missing.length} file(s) are missing on disk: {res.missing.slice(0, 3).join(", ")}</p>}
           {res.notes?.map((n) => <p key={n} className="warn-t small">{n}</p>)}

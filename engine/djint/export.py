@@ -317,7 +317,8 @@ def build_xml(conn: sqlite3.Connection, srcs: list[dict], *, bpm_key: bool = Tru
 
 
 def export_xml(conn: sqlite3.Connection, source_ids: list[str], path: str | None = None, *, bpm_key: bool = True,
-               cues: bool = True, grid: bool = False, name: str | None = None, hot_cues: bool = True) -> dict:
+               cues: bool = True, grid: bool = False, name: str | None = None, hot_cues: bool = True,
+               auto_cues: bool = False) -> dict:
     if not source_ids:
         raise ValueError("choose at least one set or crate")
     srcs = [resolve(conn, s) for s in source_ids]
@@ -327,9 +328,17 @@ def export_xml(conn: sqlite3.Connection, source_ids: list[str], path: str | None
     if path is None:
         EXPORT_DIR.mkdir(parents=True, exist_ok=True)
     target = _check_target(Path(path or default_path(label, ".xml")), (".xml",))
+    auto = None
+    if hot_cues and auto_cues:
+        # tracks with no cues of your own get automatic ones first (saved in ARC as well, editable in Track DNA)
+        from . import cues as hc
+        ids = list(dict.fromkeys(i for s in srcs for i in s["track_ids"]))
+        auto = hc.auto_bulk(conn, ids, "fill", only_without_cues=True)
     data, info = build_xml(conn, srcs, bpm_key=bpm_key, cues=cues, grid=grid, hot_cues=hot_cues)
+    if auto is not None:
+        info["auto_cues"] = auto
     backup = _write(target, data)
-    opts = {"bpm_key": bpm_key, "cues": cues, "grid": grid, "hot_cues": hot_cues, "sources": source_ids}
+    opts = {"bpm_key": bpm_key, "cues": cues, "grid": grid, "hot_cues": hot_cues, "auto_cues": auto_cues, "sources": source_ids}
     eid = _record(conn, "rekordbox_xml", ",".join(source_ids), label, target, info["tracks"], opts, backup)
     return {"id": eid, "path": str(target), "backup": backup, **info}
 

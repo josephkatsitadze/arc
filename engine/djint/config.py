@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-ENGINE_VERSION = "0.4.0"
+ENGINE_VERSION = "0.5.0"
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("DJINT_PORT", "47815"))
 
@@ -59,3 +59,17 @@ FOLDER_ART_NAMES = ("cover.jpg", "cover.png", "folder.jpg", "folder.png", "front
 def ensure_dirs() -> None:
     for d in (DATA_DIR, ARTWORK_DIR, BACKUP_DIR, FEATURE_DIR, PREVIEW_DIR, LOG_DIR):
         d.mkdir(parents=True, exist_ok=True)
+
+
+# An app opened from the Finder gets only the system PATH (/usr/bin:/bin:/usr/sbin:/sbin), so tools
+# installed with Homebrew (ffmpeg, ffprobe) would not be found. Add Homebrew's folders (Apple Silicon,
+# then Intel) after whatever PATH the engine was given.
+EXTRA_TOOL_DIRS = ("/opt/homebrew/bin", "/usr/local/bin")
+
+
+def extend_path(path: str | None, extra=EXTRA_TOOL_DIRS) -> str:
+    parts = [p for p in (path or "").split(os.pathsep) if p]
+    return os.pathsep.join(parts + [d for d in extra if d not in parts])
+
+
+os.environ["PATH"] = extend_path(os.environ.get("PATH"))

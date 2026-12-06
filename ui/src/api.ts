@@ -92,14 +92,20 @@ export interface RemovePlan { items: RemovePlanItem[]; files: number; bytes: num
 export interface TrashEntry { id: number; track_id: number | null; path: string; kept_id: number | null; size: number | null; trashed_at: string; trash_path: string | null; restored_at: string | null; in_trash: boolean; back: boolean; can_restore: boolean }
 export interface RemoveResult { moved: number; bytes: number; failed: { id: number; path: string; error: string }[]; backup: string | null; items: RemovePlanItem[] }
 
-export interface HotCue { num: number; pad: string; start: number; name: string | null; color: string | null; grid: string | null; updated_at: string }
+export interface HotCue {
+  num: number; pad: string; start: number; name: string | null; color: string | null; grid: string | null; updated_at: string;
+  auto: number;            // 1 = placed automatically and not edited since
+  note: string | null;     // why an automatic cue was placed there
+}
 export interface RbCue { kind: string; num: number | null; start: number; end: number | null; name: string | null; color: string | null }
 export interface CueState {
   track_id: number; hot: HotCue[]; rekordbox: RbCue[]; in_rekordbox: boolean;
   grid: { source: "rekordbox" | "ours" | "none"; bpm: number | null; beats: number[]; down: number[] };
   palette: Record<string, string>; pads: string;
   copied?: number;
+  placed?: number; skipped?: number; warnings?: string[]; method?: string;   // after automatic placement
 }
+export interface AutoBulk { tracks: number; cues: number; skipped_with_own_cues: number; not_analysed: number }
 export type Snap = "beat" | "bar" | "off";
 
 export interface TrackDNA {
@@ -379,6 +385,18 @@ export interface Transition {
 export interface SetTransitionPair { from_slot: number; to_slot: number; adjacent: boolean; a: TTrack; b: TTrack; score?: number; summary?: string;
   flags?: TFlag[]; plan?: TPlan; custom_plan?: boolean; error?: string; user?: Transition["user"] }
 export interface SetTransitions { pairs: SetTransitionPair[]; mean: number | null; weakest: [number, number][] }
+export type MixDirection = "any" | "lift" | "hold" | "cool";
+export interface MixSuggestion {
+  b: TTrack; score: number; summary: string; plan: TPlan; custom_plan: boolean;
+  cues: { a_out: number; b_in: number; a_out_bar: number; b_in_bar: number; bars: number };
+  tempo_change: number; tempo_note: string; energy_change: number; harmony: string | null;
+  flags: TFlag[]; rating: number | null; note: string | null;
+}
+export interface MixNext {
+  a: TTrack; direction: MixDirection; max_tempo_change: number; considered: number;
+  skipped: { tempo: number; energy: number; key: number; rated_low: number; not_analysed: number; same_song: number }; suggestions: MixSuggestion[];
+}
+export interface MixCuesResult { placed: { track_id: number; pad: string; start: number; name: string | null; existing: boolean }[] }
 export type Pts = [number, number][];
 export interface PreviewRender {
   url: string; approach: string; approach_note: string; duration: number; bar_s: number; pre_bars: number; post_bars: number; bars: number;
@@ -407,6 +425,12 @@ export const api = {
   },
   saveTransition: (body: { a: number; b: number; plan?: Partial<TPlan>; reset_plan?: boolean; accepted?: string[]; rating?: number | null; clear_rating?: boolean; note?: string }) =>
     req<Transition>("/transitions/pair", { method: "PUT", body: JSON.stringify(body) }),
+  nextTracks: (a: number, o: { direction?: MixDirection; max_tempo_change?: number; compatible_keys?: boolean; limit?: number } = {}) => {
+    const q = new URLSearchParams({ a: String(a) });
+    for (const [k, v] of Object.entries(o)) if (v != null) q.set(k, String(v));
+    return req<MixNext>("/transitions/next?" + q.toString());
+  },
+  saveMixCues: (a: number, b: number) => req<MixCuesResult>(`/transitions/mix-cues?a=${a}&b=${b}`, { method: "POST" }),
   setTransitions: (id: number) => req<SetTransitions>(`/sets/${id}/transitions`),
   previewStatus: () => req<{ available: boolean; reason: string | null; approaches: Record<string, string> }>("/transitions/preview-status"),
   renderPreview: (body: { a: number; b: number; plan: TPlan } & Partial<PreviewSettings>) =>
@@ -423,7 +447,7 @@ export const api = {
   exportSources: () => req<{ sources: ExportSource[]; dir: string }>("/export/sources"),
   exportHistory: () => req<{ exports: ExportRecord[] }>("/export/history"),
   exportM3u8: (source: string, path?: string | null) => req<ExportResult>("/export/m3u8", { method: "POST", body: JSON.stringify({ source, path: path ?? null }) }),
-  exportXml: (body: { sources: string[]; path?: string | null; bpm_key: boolean; cues: boolean; grid: boolean; hot_cues: boolean }) =>
+  exportXml: (body: { sources: string[]; path?: string | null; bpm_key: boolean; cues: boolean; grid: boolean; hot_cues: boolean; auto_cues?: boolean }) =>
     req<ExportResult>("/export/xml", { method: "POST", body: JSON.stringify(body) }),
   pickSaveViaEngine: (name: string, ext: string) => req<{ path: string | null }>("/export/pick-save", { method: "POST", body: JSON.stringify({ name, ext }) }),
   revealExport: (path: string) => req("/export/reveal", { method: "POST", body: JSON.stringify({ path }) }),
@@ -470,6 +494,7 @@ export const api = {
   setCue: (id: number, num: number, body: { start: number; name?: string | null; color?: string | null; snap: Snap }) =>
     req<CueState>(`/tracks/${id}/cues/${num}`, { method: "PUT", body: JSON.stringify(body) }),
   deleteCue: (id: number, num: number) => req<CueState>(`/tracks/${id}/cues/${num}`, { method: "DELETE" }),
+  autoCues: (id: number, mode: "fill" | "redo" = "fill") => req<CueState>(`/tracks/${id}/cues/auto?mode=${mode}`, { method: "POST" }),
   cuesFromRekordbox: (id: number, replace = false) => req<CueState>(`/tracks/${id}/cues/from-rekordbox?replace=${replace}`, { method: "POST" }),
   setAnalysisOverride: (id: number, field: string, value: string | null) =>
     req<TrackDNA>(`/tracks/${id}/analysis-override`, { method: "PUT", body: JSON.stringify({ field, value }) }),
@@ -523,7 +548,7 @@ export interface RbPlaylist { rb_id: string; parent_id: string | null; name: str
 export interface RbPlaylistTrack { position: number; rb_id: string; track_id: number | null; title: string; artist: string; bpm: number | null; key: string | null; rating: number; path: string }
 export interface ExportSource { source: string; kind: string; name: string; count: number | null }
 export interface ExportRecord { id: number; kind: string; source: string; name: string; path: string; tracks: number; created_at: string; exists: boolean; backup_path: string | null }
-export interface ExportResult { id: number; path: string; tracks: number; backup: string | null; missing: string[]; notes?: string[]; cues?: number; grids?: number; hot_cues?: number;
+export interface ExportResult { id: number; path: string; tracks: number; backup: string | null; missing: string[]; notes?: string[]; cues?: number; grids?: number; hot_cues?: number; auto_cues?: AutoBulk;
   cue_list?: { track_id: number; title: string; t: number; name: string; bar: number; moved_ms: number }[] }
 export interface UsbVolume { path: string; name: string; filesystem: string | null; filesystem_name: string; removable: boolean | null; internal?: boolean; free?: number; total?: number; status: "ok" | "check" | "problem"; fs_note: string | null; fits?: boolean }
 export interface UsbCheck { source: string; name: string; total_bytes: number; volume: UsbVolume | null; counts: { ok: number; check: number; problem: number };

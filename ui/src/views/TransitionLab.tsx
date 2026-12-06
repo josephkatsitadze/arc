@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  api, ENGINE, ExplorerTrack, PreviewRender, PreviewSettings, SetSummary, SetTransitions, TPlan, TrackDNA, Transition, TTrack,
+  api, ENGINE, ExplorerTrack, MixDirection, MixNext, PreviewRender, PreviewSettings, SetSummary, SetTransitions, TPlan, TrackDNA,
+  Transition, TTrack,
 } from "../api";
 import { PlayCell, player } from "../components/Player";
 import { SECTION_COLORS } from "../components/Timeline";
@@ -47,7 +48,9 @@ function barAt(d: TrackDNA, t: number): number {
 const pct = (v: number) => `${Math.round(v * 100)}`;
 
 export default function TransitionLab({ active, onOpenDna, request }: { active: boolean; onOpenDna: (id: number) => void; request: LabRequest | null }) {
-  const [mode, setMode] = useState<"set" | "free">("set");
+  const [mode, setMode] = useState<"set" | "free" | "mix">("set");
+  const [mixA, setMixA] = useState<TTrack | null>(null);
+  const [mixTick, setMixTick] = useState(0);   // re-rank after you rate a transition
   const [sets, setSets] = useState<SetSummary[]>([]);
   const [setId, setSetId] = useState<number | null>(null);
   const [setData, setSetData] = useState<SetTransitions | null>(null);
@@ -101,6 +104,7 @@ export default function TransitionLab({ active, onOpenDna, request }: { active: 
       const t = await api.saveTransition(body);
       setTr(t);
       if (mode === "set" && setId != null) loadSet(setId);
+      if (mode === "mix" && (body.rating !== undefined || body.clear_rating || body.plan || body.reset_plan || body.accepted)) setMixTick((x) => x + 1);
       return t;
     } catch (e) { setErr((e as Error).message); return null; }
   };
@@ -127,17 +131,21 @@ export default function TransitionLab({ active, onOpenDna, request }: { active: 
       <div className="ar-top">
         <div>
           <h1 className="page-title">Transition Lab</h1>
-          <p className="page-sub">Pick a pair of tracks to see how they mix, why, and hear a real render of the blend.</p>
+          <p className="page-sub">Pick a pair of tracks to see how they mix, why, and hear a real render of the blend. In Mix mode, start from one track and get the best tracks to mix into.</p>
         </div>
         {err && <div className="notice err small">{err}</div>}
       </div>
-      <div className="lab-body">
+      <div className={"lab-body" + (mode === "mix" ? " mixing" : "")}>
         <aside className="lab-pairs">
           <div className="seg">
-            <button className={mode === "set" ? "on" : ""} onClick={() => setMode("set")} disabled={!sets.length}>From a set</button>
-            <button className={mode === "free" ? "on" : ""} onClick={() => setMode("free")}>Any two tracks</button>
+            <button className={mode === "set" ? "on" : ""} onClick={() => setMode("set")} disabled={!sets.length} title="The transitions in one of your sets">Set</button>
+            <button className={mode === "free" ? "on" : ""} onClick={() => setMode("free")} title="Any two tracks">Two tracks</button>
+            <button className={mode === "mix" ? "on" : ""} onClick={() => setMode("mix")} title="Start from one track: ARC suggests what to mix into it">Mix mode</button>
           </div>
-          {mode === "set" ? (
+          {mode === "mix" ? (
+            <MixMode a={mixA} onA={(t) => { setMixA(t); setPair(null); }} pair={pair} onPick={(a, b) => setPair({ a, b })}
+              status={status} active={active} tick={mixTick} />
+          ) : mode === "set" ? (
             <SetPairs sets={sets} setId={setId} onSet={setSetId} data={setData} pair={pair} onPick={(a, b) => setPair({ a, b })} />
           ) : (
             <FreePick a={freeA ?? (tr?.a ?? null)} onA={(t) => { setFreeA(t); setPair(null); }}
@@ -145,11 +153,13 @@ export default function TransitionLab({ active, onOpenDna, request }: { active: 
           )}
         </aside>
         <div className="lab-main">
-          {!pair && <div className="empty-hint dim">{mode === "set" ? "Pick a transition on the left. Each is scored out of 100; the weakest is marked, so start there." : "Choose track A, then track B."}</div>}
+          {!pair && <div className="empty-hint dim">{mode === "set" ? "Pick a transition on the left. Each is scored out of 100; the weakest is marked, so start there."
+            : mode === "mix" ? <MixHowTo hasA={!!mixA} /> : "Choose track A, then track B."}</div>}
           {pair && busy && !tr && <div className="dim small">Scoring the transition…</div>}
           {tr && (
             <>
               <PairHeader tr={tr} onOpenDna={onOpenDna} />
+              <MixCues tr={tr} />
               <PlanPanel tr={tr} dna={dna} onPlan={setPlan} onReset={() => { setRenders([]); save({ a: tr.a.id, b: tr.b.id, reset_plan: true }); }} />
               <PreviewPanel tr={tr} dna={dna} status={status} settings={settings} onSettings={setSettings} renders={renders} cur={cur} onCur={setCur}
                 rendering={rendering} onRender={render} active={active} />
@@ -249,6 +259,205 @@ function FreePick({ a, onA, onB, current }: { a: TTrack | null; onA: (t: TTrack)
           </button>
         ))}
       </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- mix mode ---
+const DRAG_TYPE = "application/x-arc-track";
+const DIRS: [MixDirection, string, string][] = [
+  ["any", "Any", "any energy"], ["lift", "Lift ↑", "more energy than A"], ["hold", "Hold →", "about the same energy"], ["cool", "Cool ↓", "less energy than A"],
+];
+const toT = (t: ExplorerTrack | TTrack): TTrack => ({ id: t.id, title: t.title, artist: t.artist, bpm: t.bpm, key: t.key, energy: t.energy,
+  drive: t.drive, vocal_class: t.vocal_class, artwork_id: t.artwork_id, duration: t.duration, style_primary: t.style_primary });
+const sign = (x: number, d = 1) => (x > 0 ? "+" : x < 0 ? "−" : "±") + Math.abs(x).toFixed(d);
+
+function MixHowTo({ hasA }: { hasA: boolean }) {
+  return (
+    <div className="mix-howto">
+      <ol>
+        <li className={hasA ? "done" : ""}><b>Drop a track</b> onto the deck on the left (or search and click it). It is the track playing now.</li>
+        <li><b>See what mixes into it.</b> Every analysed track within the tempo range is scored with the transition rules; each suggestion
+          comes with mix points on the 8-bar phrase grid, and warns about clashing keys, basslines and vocals.</li>
+        <li><b>Audition.</b> ▶ renders the real blend of both files, so you can hear melodic clashes before you play it out. Click a suggestion
+          to open it in full: adjust the mix points, try other blends.</li>
+        <li><b>Decide by ear.</b> The score saves time; it does not choose for you. Rate what you hear: a transition you rate 1–2 stars stops
+          being suggested. <b>Save mix cues</b> puts the mix points on hot cues for Rekordbox.</li>
+      </ol>
+    </div>
+  );
+}
+
+function MixMode({ a, onA, pair, onPick, status, active, tick }: {
+  a: TTrack | null; onA: (t: TTrack) => void; pair: { a: number; b: number } | null; onPick: (a: number, b: number) => void;
+  status: { available: boolean; reason: string | null } | null; active: boolean; tick: number;
+}) {
+  const [q, setQ] = useState("");
+  const [res, setRes] = useState<ExplorerTrack[]>([]);
+  const [dir, setDir] = useState<MixDirection>("any");
+  const [range, setRange] = useState(6);
+  const [keys, setKeys] = useState(false);
+  const [data, setData] = useState<MixNext | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [over, setOver] = useState(false);
+  const [aud, setAud] = useState<{ b: number; state: "rendering" | "playing" | "paused" } | null>(null);
+  const audio = useRef<HTMLAudioElement | null>(null);
+
+  useEffect(() => {
+    const el = new Audio();
+    el.addEventListener("ended", () => setAud((x) => (x ? { ...x, state: "paused" } : x)));
+    audio.current = el;
+    return () => { el.pause(); el.removeAttribute("src"); };
+  }, []);
+  useEffect(() => { if (!active) { audio.current?.pause(); setAud((x) => (x && x.state === "playing" ? { ...x, state: "paused" } : x)); } }, [active]);
+
+  // search (empty: recently added) while no track is on the deck or the box has text
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const query = q.trim() ? { text: q.trim(), analysed_only: true, limit: 30 } : { analysed_only: true, sort: "date_added", desc: true, limit: 30 };
+      api.explore(query).then((r) => setRes(r.tracks)).catch(() => setRes([]));
+    }, 180);
+    return () => clearTimeout(t);
+  }, [q]);
+
+  useEffect(() => {
+    if (!a) { setData(null); return; }
+    let alive = true;
+    setLoading(true); setErr(null);
+    api.nextTracks(a.id, { direction: dir, max_tempo_change: range, compatible_keys: keys, limit: 20 })
+      .then((r) => alive && setData(r)).catch((e) => alive && setErr((e as Error).message)).finally(() => alive && setLoading(false));
+    return () => { alive = false; };
+  }, [a, dir, range, keys, tick]);
+
+  const pick = (t: TTrack) => { onA(t); setQ(""); audio.current?.pause(); setAud(null); };
+  const drop = (e: React.DragEvent) => {
+    e.preventDefault(); setOver(false);
+    const raw = e.dataTransfer.getData(DRAG_TYPE);
+    if (raw) pick(JSON.parse(raw));
+  };
+  const drag = (t: TTrack) => (e: React.DragEvent) => { e.dataTransfer.setData(DRAG_TYPE, JSON.stringify(t)); e.dataTransfer.effectAllowed = "copy"; };
+
+  const audition = async (sug: MixNext["suggestions"][number]) => {
+    const el = audio.current;
+    if (!el || !a) return;
+    if (aud?.b === sug.b.id && aud.state !== "rendering") {
+      if (aud.state === "playing") { el.pause(); setAud({ ...aud, state: "paused" }); } else { el.play(); setAud({ ...aud, state: "playing" }); }
+      return;
+    }
+    el.pause();
+    setAud({ b: sug.b.id, state: "rendering" }); setErr(null);
+    try {
+      const r = await api.renderPreview({ a: a.id, b: sug.b.id, plan: sug.plan, ...DEFAULT_SETTINGS, pre_bars: 4, post_bars: 8 });
+      el.src = ENGINE + r.url;
+      await el.play();
+      setAud({ b: sug.b.id, state: "playing" });
+    } catch (e) { setErr((e as Error).message); setAud(null); }
+  };
+
+  const sk = data?.skipped;
+  return (
+    <div className="pairs mix">
+      <div className={"mix-deck" + (over ? " over" : "") + (a ? " full" : "")}
+        onDragOver={(e) => { if (e.dataTransfer.types.includes(DRAG_TYPE)) { e.preventDefault(); setOver(true); } }}
+        onDragLeave={() => setOver(false)} onDrop={drop}>
+        <span className="faint small">Deck A · playing now</span>
+        {a ? <>
+          <span className="ellip strong">{a.title}</span>
+          <span className="ellip dim small">{a.artist}</span>
+          <span className="mono faint small">{a.bpm?.toFixed(1) ?? "–"} BPM · {a.key ?? "–"} · E {a.energy?.toFixed(1) ?? "–"}</span>
+        </> : <span className="dim small">Drag a track here, or search below and click it.</span>}
+      </div>
+
+      <input className="lab-search" placeholder={a ? "Search to change deck A" : "Search for the track playing now"} value={q} onChange={(e) => setQ(e.target.value)} />
+      {(q.trim() || !a) && (
+        <div className="free-res mix-search">
+          {res.map((t) => (
+            <button key={t.id} className="free-row" draggable onDragStart={drag(toT(t))} onClick={() => pick(toT(t))} title="Click or drag onto deck A">
+              <span className="ellip">{t.title}</span>
+              <span className="ellip faint small">{t.artist}</span>
+              <span className="mono faint small">{t.bpm?.toFixed(1) ?? "–"} · {t.key ?? "–"} · E {t.energy?.toFixed(1) ?? "–"}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {a && !q.trim() && <>
+        <div className="mix-filters">
+          <span className="seg">
+            {DIRS.map(([id, label, tip]) => <button key={id} className={dir === id ? "on" : ""} title={tip} onClick={() => setDir(id)}>{label}</button>)}
+          </span>
+          <span className="mix-filter-row">
+            <select value={range} onChange={(e) => setRange(Number(e.target.value))} title="How far B's tempo may be from A's (half and double time count)">
+              {[3, 6, 10].map((x) => <option key={x} value={x}>±{x}% BPM</option>)}
+            </select>
+            <label className="small" title="Leave out pairs whose keys clash (unless you accepted the clash)"><input type="checkbox" checked={keys} onChange={(e) => setKeys(e.target.checked)} /> compatible keys only</label>
+          </span>
+        </div>
+        {loading && <div className="dim small">Scoring every track within ±{range}% BPM…</div>}
+        {err && <div className="err small">{err}</div>}
+        {data && !loading && (
+          <div className="faint small pairs-sum">
+            {data.considered} track{data.considered === 1 ? "" : "s"} scored{sk && (sk.tempo + sk.energy + sk.key + sk.rated_low + sk.same_song) > 0 && <> · left out: {[
+              sk.tempo && `${sk.tempo} outside ±${range}% BPM`, sk.energy && `${sk.energy} wrong energy direction`, sk.key && `${sk.key} key clashes`,
+              sk.rated_low && `${sk.rated_low} you rated 1–2★`, sk.same_song && `${sk.same_song} other cop${sk.same_song === 1 ? "y" : "ies"} of this song`].filter(Boolean).join(", ")}</>}
+          </div>
+        )}
+        {data && !loading && !data.suggestions.length && <div className="dim small">Nothing fits. Widen the tempo range or change the energy direction.</div>}
+        {!loading && data?.suggestions.map((s, i) => {
+          const sel = pair?.a === a.id && pair?.b === s.b.id;
+          const playing = aud?.b === s.b.id;
+          return (
+            <div key={s.b.id} className={"mix-sug" + (sel ? " sel" : "")} draggable onDragStart={drag(s.b)}>
+              <button className="mix-sug-main" onClick={() => onPick(a.id, s.b.id)} title={s.summary}>
+                <span className={"pair-score mono " + scoreClass(s.score)}>{s.score}</span>
+                <span className="pair-t">
+                  <span className="ellip">{i + 1}. {s.b.title}</span>
+                  <span className="ellip dim">{s.b.artist}</span>
+                  <span className="mono faint small">{s.b.bpm?.toFixed(1) ?? "–"} ({sign(s.tempo_change)}%{s.tempo_note ? `, ${s.tempo_note.replace("B in ", "")}` : ""}) · {s.b.key ?? "–"} · E {sign(s.energy_change)}</span>
+                  <span className="mono faint small" title="Mix out of A at this bar; B comes in from this bar; overlap length">out {fmtTime(s.cues.a_out)} (bar {s.cues.a_out_bar}) → in {fmtTime(s.cues.b_in)} · {s.cues.bars} bars</span>
+                  {(s.flags.length > 0 || s.rating) && (
+                    <span className="mix-flags">
+                      {s.flags.map((f) => <span key={f.id} className={"badge " + (f.id === "harmonic_clash" ? "err" : "warn")} title={f.detail}>{f.label.replace("Excessive ", "").replace("Conflicting ", "")}</span>)}
+                      {s.rating ? <span className="faint small" title="your rating">{"★".repeat(s.rating)}</span> : null}
+                    </span>
+                  )}
+                </span>
+              </button>
+              <span className="mix-sug-act">
+                <button className={"btn small" + (playing && aud?.state === "playing" ? " on" : "")} disabled={status != null && !status.available}
+                  title={status && !status.available ? status.reason ?? "" : "Hear the blend (renders both files)"} onClick={() => audition(s)}>
+                  {playing ? (aud?.state === "rendering" ? "…" : aud?.state === "playing" ? "❚❚" : "▶") : "▶"}
+                </button>
+                <button className="btn small ghost" title="Make this deck A and see what mixes into it next" onClick={() => pick(s.b)}>A</button>
+              </span>
+            </div>
+          );
+        })}
+        {data && !loading && data.suggestions.length > 0 && (
+          <p className="faint small mix-foot">Ranked by the transition score; mix points sit on the 8-bar phrase grid. They are a starting point: listen, adjust, and trust your ear. Rating a transition 1–2★ (right panel) stops it being suggested.</p>
+        )}
+      </>}
+    </div>
+  );
+}
+
+function MixCues({ tr }: { tr: Transition }) {
+  const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => { setMsg(null); setErr(null); }, [tr.a.id, tr.b.id]);
+  return (
+    <div className="mix-cues small">
+      <button className="btn small" title="A hot cue on A where you start mixing out, and one on B where it comes in, in their first empty pads"
+        onClick={async () => {
+          try {
+            const r = await api.saveMixCues(tr.a.id, tr.b.id);
+            setErr(null);
+            setMsg(r.placed.map((p, i) => `${i === 0 ? "A" : "B"}: ${p.existing ? `already a cue on pad ${p.pad}` : `pad ${p.pad} “${p.name}” at ${fmtTime(p.start)}`}`).join(" · "));
+          } catch (e) { setErr((e as Error).message); setMsg(null); }
+        }}>Save mix cues</button>
+      {msg && <span className="dim">{msg}. They go to Rekordbox with the XML export.</span>}
+      {err && <span className="err">{err}</span>}
     </div>
   );
 }

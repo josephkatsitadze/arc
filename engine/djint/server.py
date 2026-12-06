@@ -227,6 +227,31 @@ def hot_cues_from_rb(track_id: int, replace: bool = False):
         return _bad(lambda: cues.from_rekordbox(c, track_id, replace))
 
 
+class AutoCuesIn(BaseModel):
+    track_ids: list[int] | None = None     # None: every analysed track
+    mode: str = "fill"                     # fill: empty pads only | redo: also replace earlier automatic cues
+    only_without_cues: bool = True         # skip tracks that already have cues of your own
+
+
+@app.get("/tracks/{track_id}/cues/auto")
+def hot_cues_auto_plan(track_id: int):
+    with db.session() as c:
+        return _bad(lambda: cues.auto_plan(c, track_id))
+
+
+@app.post("/tracks/{track_id}/cues/auto")
+def hot_cues_auto(track_id: int, mode: str = "fill"):
+    with db.session() as c:
+        return _bad(lambda: cues.auto_place(c, track_id, mode))
+
+
+@app.post("/cues/auto")
+def hot_cues_auto_bulk(body: AutoCuesIn):
+    db.backup("before automatic hot cues")
+    with db.session() as c:
+        return _bad(lambda: cues.auto_bulk(c, body.track_ids, body.mode, body.only_without_cues))
+
+
 @app.put("/tracks/{track_id}/analysis-override")
 def analysis_override(track_id: int, body: OverrideIn):
     try:
@@ -500,6 +525,21 @@ def transition_save(body: TransitionIn):
                              clear_rating=body.clear_rating, note=body.note)
             return transitions.evaluate(c, body.a, body.b)
         return _bad(go)
+
+
+@app.get("/transitions/next")
+def transition_next(a: int, limit: int = 12, direction: str = "any", max_tempo_change: float = 6.0,
+                    include_rated_low: bool = False, compatible_keys: bool = False):
+    with db.session() as c:
+        return _bad(lambda: transitions.next_tracks(c, a, limit=min(max(limit, 1), 50), direction=direction,
+                                                    max_tempo_change=max_tempo_change, include_rated_low=include_rated_low,
+                                                    compatible_keys=compatible_keys))
+
+
+@app.post("/transitions/mix-cues")
+def transition_mix_cues(a: int, b: int):
+    with db.session() as c:
+        return _bad(lambda: transitions.save_mix_cues(c, a, b))
 
 
 @app.get("/sets/{set_id}/transitions")
@@ -784,6 +824,7 @@ class XmlIn(BaseModel):
     cues: bool = True
     grid: bool = False
     hot_cues: bool = True
+    auto_cues: bool = False        # fill tracks without cues of your own with automatic cues first
 
 
 class SaveIn(BaseModel):
@@ -822,7 +863,8 @@ def export_m3u8(body: M3uIn):
 def export_xml(body: XmlIn):
     with db.session() as c:
         return _bad(lambda: export.export_xml(c, body.sources, body.path, bpm_key=body.bpm_key, cues=body.cues,
-                                              grid=body.grid, name=body.name, hot_cues=body.hot_cues))
+                                              grid=body.grid, name=body.name, hot_cues=body.hot_cues,
+                                              auto_cues=body.auto_cues))
 
 
 @app.post("/export/pick-save")

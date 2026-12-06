@@ -193,7 +193,7 @@ def cover(c, doc):
     c.setFont("Arial", 9.5)
     c.setFillColor(colors.HexColor("#8FA6B8"))
     y = 38 * mm
-    for line in ["Local and offline · macOS on Apple Silicon", "Engine 0.4.0 · December 2026 · covers Phases 2–6 and 8",
+    for line in ["Local and offline · macOS on Apple Silicon", "Engine 0.5.0 · December 2026 · covers Phases 2–6 and 8",
                  "Music files are only moved (to the Trash) when you remove a duplicate yourself."]:
         c.drawString(M, y, line)
         y -= 14
@@ -230,7 +230,7 @@ toc = [("", "The app in one page", "what it does, the seven screens, the rules i
        ("3", "Track DNA", "everything measured about one track, and how to correct it"),
        ("4", "Explorer", "filters, similar tracks, overlooked tracks, tags and crates"),
        ("5", "Set Architect", "a brief, a spine of target curves, explained recommendations"),
-       ("6", "Transition Lab", "every transition scored, mix points, a rendered audio preview"),
+       ("6", "Transition Lab", "every transition scored, mix points, audio preview, Mix mode"),
        ("7", "Rekordbox & USB", "Rekordbox import, Rekordbox XML, M3U8, USB preparation, backups"),
        ("", "Your data and safety", "what is never changed, backups and recovery"),
        ("", "Limits to know about", "what isn't measured perfectly or isn't confirmed yet"),
@@ -404,7 +404,16 @@ story += [P("What you see", "h2"),
                  "Click a set pad (or press its number) to jump there and play. Shift+1–8 moves a pad to the playhead.",
                  "With a pad selected: type a name, pick a colour, nudge it a beat or a bar (10 or 100 ms when free), "
                  "<b>Cue</b> to jump without playing, or <b>Delete</b>.",
-                 "<b>Copy from Rekordbox</b> brings Rekordbox's own hot cues for the track into empty pads."]),
+                 "<b>Copy from Rekordbox</b> brings Rekordbox's own hot cues for the track into empty pads.",
+                 "<b>Auto cues</b> fills the empty pads from the track's structure: Intro (green), Kick in (aqua), "
+                 "Breakdown (blue), Build-up (yellow), Drop (red), Peak (orange, when there is no drop), Mix out (pink) "
+                 "and Outro (purple), in track order. When pads are short the most useful go first: intro, drops, "
+                 "breakdowns, mix out. Click one to read why it is there. <b>Redo auto</b> replaces only automatic cues."]),
+          box("Automatic cues come from the structure analysis, which is a heuristic: check them by ear before a gig. "
+              "Drops, breakdowns and the kick coming in are moved to the bar where the low end really changes, on "
+              "Rekordbox's grid when the track is in your Rekordbox import. Your own cues are never moved or removed, and "
+              "a cue you move, rename or recolour becomes yours. The Rekordbox XML export can also fill every track that "
+              "has no cues of yours.", "note"),
           box("Cues snap to Rekordbox's own beat grid when the track is in your Rekordbox import (the grid the players "
               "quantise to), otherwise to our analysed grid. The panel says which. Hot cues are kept in the app only; "
               "they reach Rekordbox through the XML export (chapter 7). Players show the nearest colour of their own palette.",
@@ -492,7 +501,8 @@ story += chapter(6, "TRANSITION LAB", "Check and hear every transition", "Every 
 story += [P("Choose a pair", "h2"),
           *bullets(["<b>From a set</b>: every transition of a set with its score; the weakest ones are marked, and a "
                     "pencil marks pairs where you moved the mix points.",
-                    "<b>Any two tracks</b>: pick A, then B (suggestions default to tracks similar to A)."]),
+                    "<b>Any two tracks</b>: pick A, then B (suggestions default to tracks similar to A).",
+                    "<b>Mix mode</b>: drop one track in and get the tracks that could follow it (below)."]),
           P("Why this score", "h2"),
           P("A score from 1 to 100 built from twelve criteria, each with a sentence explaining it: BPM difference, harmonic "
             "relationship, energy and drive difference, mood and groove compatibility, frequency density and bassline "
@@ -521,7 +531,28 @@ story += [P("Choose a pair", "h2"),
                  "compare them directly."]),
           P("<b>Align kicks</b> measures where each track's kicks really are and lines B up with A, because analysed beat "
             "grids can be tens of milliseconds off. When a track has no steady kick at that point, the preview uses the "
-            "grids and says so. The <b>nudge</b> control moves B earlier or later by hand: your ears have the final word.")]
+            "grids and says so. The <b>nudge</b> control moves B earlier or later by hand: your ears have the final word."),
+          P("Mix mode: what comes next?", "h2"),
+          P("For digging and practice: one track in, a ranked shortlist of what could follow it, each with its mix points "
+            "worked out and a preview to hear. It follows four steps."),
+          steps(["<b>Prepare the library.</b> Key, BPM and energy come from the analysis (Overview › Analyse). Correct "
+                 "anything wrong in Track DNA first: the suggestions are only as good as these values.",
+                 "<b>Drop a track in.</b> Choose <b>Mix mode</b>, then drag a track from the Library onto deck A (or "
+                 "search for it). Every analysed track is scored against it in a few seconds. Each suggestion shows the "
+                 "score, BPM and the tempo change needed, key, energy change, where to leave A and where B comes in "
+                 "(time and bar, on the 4-bar phrase grid) and any flags; key clashes are red.",
+                 "<b>Audition.</b> Click the play button to render the blend from the real files, 4 bars before the mix point to 8 "
+                 "after, and listen for melodic clashes the key labels miss. Click a suggestion to open the full pair "
+                 "view: move the mix points, try other approaches, rate it.",
+                 "<b>Decide by ear.</b> Rate the pair; 2 stars or less removes it from future suggestions, and ticking a "
+                 "flag <i>intentional</i> stops it counting. Click <b>Save mix cues</b> to put an orange "
+                 "<i>Out → B</i> hot cue on A and an aqua <i>In ← A</i> cue on B, in empty pads only. Click <b>A</b> on a "
+                 "suggestion to make it the next deck A and keep going."]),
+          P("Filters: <b>direction</b> (any, lift, hold or cool down, by energy), <b>maximum tempo change</b> (3, 6 or "
+            "10%, counting half and double time) and <b>compatible keys only</b>. <b>Left out</b> says how many tracks "
+            "each rule removed. Other copies of the same song are never suggested."),
+          box("The score is a shortlist, not a verdict. It can't hear two melodies fight or know your crowd: the "
+              "preview and your own ears decide.", "note")]
 
 # ----------------------------------------------------------------- 7 export ---
 story += chapter(7, "REKORDBOX & USB", "Take the set to Rekordbox and the decks", "Bring in your Rekordbox library, send sets "
