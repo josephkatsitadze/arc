@@ -273,25 +273,31 @@ story += [PageBreak(), P("OVERVIEW", "eyebrow"), P("The app in one page", "h1"),
 
 # ----------------------------------------------------------------- install ---
 story += [PageBreak(), P("GETTING STARTED", "eyebrow"), P("Install and start", "h1"), Rule(),
-          P("Everything below is already installed on this Mac. This page is for reinstalling, or for when "
-            "something needs restarting.", "lede"),
-          P("First-time setup (once)", "h2"),
+          P("Download ARC, drag it to Applications, and open it. Everything it needs is inside the app.", "lede"),
+          P("Install the downloaded app", "h2"),
+          *bullets(["Download the <i>.dmg</i> from the latest release: "
+                    "<font face='Courier'>github.com/josephkatsitadze/arc/releases/latest</font>. It needs a Mac with "
+                    "Apple Silicon (M1 or later).",
+                    "Open the <i>.dmg</i> and drag <b>ARC</b> onto <b>Applications</b>.",
+                    "<b>The first time only:</b> macOS refuses to open ARC, because it is not signed with a paid Apple "
+                    "Developer ID. Open <b>System Settings → Privacy &amp; Security</b>, scroll to the message about ARC, "
+                    "click <b>Open Anyway</b> and confirm.",
+                    "If macOS says the app <i>is damaged</i>, run "
+                    "<font face='Courier'>xattr -dr com.apple.quarantine /Applications/ARC.app</font> in Terminal once, "
+                    "then open it again.",
+                    "Optional: <font face='Courier'>brew install ffmpeg</font> for the Transition Lab's audio previews and "
+                    "rare file formats. Everything else works without it."]),
+          box("The app carries its own analysis engine and the pretrained models (from the Essentia project, "
+              "essentia.upf.edu, CC BY-NC-SA 4.0). It works offline and sends nothing about your library anywhere. "
+              "Your data lives outside the app (below), so a newer version can replace it without losing anything.", "note"),
+          P("Building it yourself (developers)", "h2"),
           code(["cd arc/engine && uv sync --all-extras   # engine + analysis",
                 "uv run python -m djint models download             # models, ~34 MB",
-                "cd ../ui && npm install                             # the app window"]),
-          P("The models come from the Essentia project (essentia.upf.edu) and are checked against fixed checksums before "
-            "they're installed. Only the model files are requested; nothing about your library is sent. Without them, "
-            "BPM, key, loudness, structure, energy and drive still work, but mood, vocals, style and similarity "
-            "don't."),
-          P("Starting the app", "h2"),
-          *bullets(["<b>Built app:</b> open <i>ARC.app</i> (in <font face='Courier'>ui/src-tauri/target/release/bundle/macos/</font>). "
-                    "To rebuild it after an update: <font face='Courier'>cd arc/ui &amp;&amp; npx tauri build</font>.",
-                    "<b>While developing:</b> <font face='Courier'>cd arc/ui &amp;&amp; npx tauri dev</font>.",
-                    "The app starts the engine for you. If you see <i>“The analysis engine is not reachable”</i>, start it "
-                    "by hand with <font face='Courier'>cd engine &amp;&amp; uv run python -m djint serve</font> and the app connects to it."]),
-          box("The built app still runs the engine from the project folder (<font face='Courier'>engine/.venv</font>), so "
-              "keep the <font face='Courier'>arc</font> folder where it is. A fully self-contained app is the "
-              "remaining part of Phase 8.", "warn"),
+                "cd ../ui && npm install && npx tauri dev            # run while developing",
+                "cd .. && ./scripts/build-macos.sh                   # the downloadable .app and .dmg"]),
+          P("A development build runs the engine from the project's <font face='Courier'>engine/.venv</font>. If you see "
+            "<i>“The analysis engine is not reachable”</i>, start it by hand with "
+            "<font face='Courier'>cd engine &amp;&amp; uv run python -m djint serve</font> and the app connects to it."),
           P("Where your data lives", "h2"),
           table([["What", "Where"],
                  ["Database (everything you do in the app)", "~/Library/Application Support/ARC DJ/library.db"],

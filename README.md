@@ -10,7 +10,23 @@ A local, offline macOS app that analyses a DJ library and helps build DJ sets. B
 - the Transition Lab: every transition scored and explained, adjustable mix points, and a rendered audio preview of the real files (Phase 6);
 - Rekordbox & USB (was Export): read-only Rekordbox import, Rekordbox XML and M3U8 export, USB preparation, backups with restore and automatic recovery (Phase 8).
 
-Still to do in Phase 8: a self-contained `.app` (the engine bundled instead of run from `engine/.venv`), and checking the XML import in Rekordbox itself.
+Still to do in Phase 8: checking the XML import in Rekordbox itself.
+
+## Download
+
+**[Download ARC for macOS](https://github.com/josephkatsitadze/arc/releases/latest)**: the `.dmg` on the latest release. It needs a Mac with Apple Silicon (M1 or later). Everything it needs is inside the app: its own Python engine and the pretrained models. Nothing else has to be installed, and it works offline.
+
+1. Open the `.dmg` and drag **ARC** onto **Applications**.
+2. Open ARC. **The first time**, macOS will refuse to open it, because ARC is not signed with a paid Apple Developer ID. Open **System Settings → Privacy & Security**, scroll down to the message about ARC and click **Open Anyway**, then confirm. You only need to do this once.
+   If macOS instead says the app "is damaged", run this once in Terminal, then open ARC again:
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/ARC.app
+   ```
+3. Optional: `brew install ffmpeg` for the transition previews in the Transition Lab and for reading tags in rare file formats. Everything else works without it.
+
+Your library is stored in `~/Library/Application Support/ARC DJ/`, never inside the app, so you can replace the app with a newer version and keep everything.
+
+The SHA-256 of each `.dmg` is published next to it on the release page.
 
 Design and roadmap: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 
@@ -63,7 +79,15 @@ cd arc/ui && npx tauri build
 open "src-tauri/target/release/bundle/macos/ARC.app"
 ```
 
-The app starts the engine itself from `engine/.venv`, and stops it when you quit. If an engine is already running on port 47815, the app reuses it. In Phase 2 the built `.app` still expects the project folder to stay where it is; a fully self-contained bundle (frozen engine) is part of Phase 8.
+This development build starts the engine from the project's `engine/.venv`, and stops it when you quit. If an engine is already running on port 47815, the app reuses it.
+
+Build the downloadable app (self-contained `ARC.app` and `.dmg`, the same as on the release page):
+
+```bash
+cd arc && ./scripts/build-macos.sh
+```
+
+It puts a Python 3.12 runtime, the engine with the exact dependency versions from `engine/uv.lock`, and the pretrained models (checked against their pinned SHA-256) inside `ARC.app/Contents/Resources/engine`, signs the app ad hoc, and writes `dist/ARC-<version>-macos-arm64.dmg` with its SHA-256. It refuses to package if any file would contain a path of the build machine. The models must have been downloaded once first (see First-time setup).
 
 Browser-only development (no Rust needed):
 

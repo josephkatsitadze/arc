@@ -18,34 +18,59 @@ fn engine_running() -> bool {
     TcpStream::connect_timeout(&addr, Duration::from_millis(150)).is_ok()
 }
 
-/// Engine directory: $DJINT_ENGINE_DIR, else <repo>/engine (development layout).
-fn engine_dir() -> PathBuf {
-    std::env::var_os("DJINT_ENGINE_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../engine")))
+/// How to start the engine: (python, working dir, models dir).
+/// A downloaded ARC.app carries its own Python, engine and models in
+/// Contents/Resources/engine (put there by scripts/build-macos.sh); a development build
+/// uses $DJINT_ENGINE_DIR, else <repo>/engine and its .venv.
+fn engine_cmd(resources: Option<PathBuf>) -> Option<(PathBuf, PathBuf, Option<PathBuf>)> {
+    if let Some(res) = resources {
+        let root = res.join("engine");
+        let python = root.join("python/bin/python3.12");
+        if python.exists() {
+            let models = root.join("models");
+            return Some((python, root, models.exists().then_some(models)));
+        }
+    }
+    // development: the repository's engine folder, found next to the build output
+    // (<repo>/ui/src-tauri/target/...), so no path of the build machine is compiled in
+    let dev = std::env::var_os("DJINT_ENGINE_DIR").map(PathBuf::from).or_else(|| {
+        let exe = std::env::current_exe().ok()?;
+        exe.ancestors()
+            .map(|a| a.join("engine"))
+            .find(|e| e.join(".venv/bin/python").exists())
+    });
+    if let Some(dir) = dev {
+        let python = dir.join(".venv/bin/python");
+        if python.exists() {
+            return Some((python, dir, None));
+        }
+    }
+    eprintln!("[arc] engine not found: no bundled Python and no engine/.venv. Run `uv sync` in the engine folder.");
+    None
 }
 
-fn spawn_engine() -> Option<Child> {
+fn spawn_engine(resources: Option<PathBuf>) -> Option<Child> {
     if engine_running() {
         eprintln!("[arc] engine already running on {ENGINE_ADDR}; reusing it");
         return None;
     }
-    let dir = engine_dir();
-    let python = dir.join(".venv/bin/python");
-    if !python.exists() {
-        eprintln!(
-            "[arc] engine venv missing at {}. Run `uv sync` in the engine folder.",
-            python.display()
-        );
-        return None;
-    }
-    match Command::new(&python)
-        .args(["-m", "djint", "serve"])
+    let (python, dir, models) = engine_cmd(resources)?;
+    let mut cmd = Command::new(&python);
+    cmd.args(["-m", "djint", "serve"])
         .current_dir(&dir)
         .env("DJINT_PARENT_PID", std::process::id().to_string())
-        .spawn() {
+        // the app bundle is read-only and signed: never write .pyc files into it
+        .env("PYTHONDONTWRITEBYTECODE", "1")
+        .env_remove("PYTHONHOME")
+        .env_remove("PYTHONPATH");
+    if let Some(m) = models {
+        if std::env::var_os("DJINT_MODELS").is_none() {
+            cmd.env("DJINT_MODELS", m);
+        }
+    }
+    match cmd.spawn() {
         Ok(child) => {
-            eprintln!("[arc] engine started (pid {})", child.id());
+            eprintln!("[arc] engine started (pid {}) from {}", child.id(), python.display());
             Some(child)
         }
         Err(e) => {
@@ -60,7 +85,8 @@ pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
-            app.manage(Engine(Mutex::new(spawn_engine())));
+            let resources = app.path().resource_dir().ok();
+            app.manage(Engine(Mutex::new(spawn_engine(resources))));
             Ok(())
         })
         .build(tauri::generate_context!())
