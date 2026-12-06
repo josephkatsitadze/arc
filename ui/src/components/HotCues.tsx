@@ -302,7 +302,7 @@ export default function HotCues({ trackId, dna, audio, st, setSt }: {
       {err && <div className="err small">{err}</div>}
       {msg && <div className="faint small">{msg}</div>}
       <p className="faint small">
-        Saved in DJ Intelligence only; your music files are not touched. They go to Rekordbox through Rekordbox &amp; USB → Rekordbox XML.
+        Saved in ARC only; your music files are not touched. They go to Rekordbox through Rekordbox &amp; USB → Rekordbox XML.
         Dashed grey lines are the cues Rekordbox already has{st.in_rekordbox ? "" : " (none: this track is not in the Rekordbox import)"}.
       </p>
     </section>

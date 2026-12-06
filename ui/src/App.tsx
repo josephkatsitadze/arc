@@ -7,6 +7,7 @@ import TransitionLab, { LabRequest } from "./views/TransitionLab";
 import Library from "./views/Library";
 import Export from "./views/Export";
 import TrackDNA from "./views/TrackDNA";
+import Logo from "./components/Logo";
 
 export type ViewId = "dashboard" | "library" | "dna" | "explorer" | "architect" | "transitions" | "export";
 
@@ -123,7 +124,7 @@ export default function App() {
   if (engine !== "up") {
     return (
       <div className="boot">
-        <div className="boot-mark">DJ Intelligence</div>
+        <div className="boot-mark"><Logo height={40} /></div>
         {engine === "connecting" ? (
           <p className="dim">Starting analysis engine…</p>
         ) : (
@@ -141,11 +142,8 @@ export default function App() {
     <div className="shell">
       <aside className="sidebar" data-tauri-drag-region>
         <div className="brand" data-tauri-drag-region>
-          <span className="brand-mark" />
-          <div>
-            <div className="brand-name">DJ Intelligence</div>
-            <div className="brand-sub">offline · engine {version}</div>
-          </div>
+          <Logo height={20} />
+          <div className="brand-sub">offline · engine {version}</div>
         </div>
         <nav>
           {NAV.map((n, i) => (

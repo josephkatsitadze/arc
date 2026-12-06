@@ -150,7 +150,7 @@ export default function Dashboard({ scan, analysis, onAnalyse, rev, onScan, onCh
             <Meter label="Artist tag" n={stats.tracks - stats.without_artist} of={stats.tracks} />
             <Meter label="BPM tag (unverified)" n={stats.with_tag_bpm} of={stats.tracks} />
             <Meter label="Key tag (unverified)" n={stats.with_tag_key} of={stats.tracks} />
-            <Meter label="Analysed by DJ Intelligence" n={stats.analysed} of={stats.tracks} />
+            <Meter label="Analysed by ARC" n={stats.analysed} of={stats.tracks} />
             <div className="split">
               <div>
                 <h4>Formats</h4>

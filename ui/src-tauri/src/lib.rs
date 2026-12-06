@@ -64,7 +64,7 @@ pub fn run() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("error while building DJ Intelligence");
+        .expect("error while building ARC");
 
     app.run(|handle, event| {
         if let RunEvent::Exit = event {

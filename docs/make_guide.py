@@ -1,8 +1,10 @@
-"""Builds docs/DJ-Intelligence-User-Guide.pdf: how the app works, step by step.
+"""Builds docs/ARC-User-Guide.pdf: how the app works, step by step.
 
 Rebuild after changing the app (from the dj-intelligence folder):
     uv run --no-project --with reportlab python docs/make_guide.py
-Uses the Arial fonts that ship with macOS. Pass another output path as the first argument if needed.
+Uses the Arial fonts that ship with macOS and the ARC logo in ui/brand/.
+Build: uv run --no-project --with reportlab --with svglib python docs/make_guide.py
+ Pass another output path as the first argument if needed.
 """
 import sys
 from pathlib import Path
@@ -17,7 +19,7 @@ from reportlab.graphics.shapes import Drawing, Rect, String, Line, Polygon
 from reportlab.platypus import (BaseDocTemplate, Frame, PageTemplate, Paragraph, Spacer, Table, TableStyle,
                                 PageBreak, KeepTogether, NextPageTemplate, Flowable)
 
-OUT = sys.argv[1] if len(sys.argv) > 1 else str(Path(__file__).with_name("DJ-Intelligence-User-Guide.pdf"))
+OUT = sys.argv[1] if len(sys.argv) > 1 else str(Path(__file__).with_name("ARC-User-Guide.pdf"))
 F = "/System/Library/Fonts/Supplemental/"
 pdfmetrics.registerFont(TTFont("Arial", F + "Arial.ttf"))
 pdfmetrics.registerFont(TTFont("Arial-Bold", F + "Arial Bold.ttf"))
@@ -161,18 +163,25 @@ def workflow():
 
 
 # ----------------------------------------------------------------- page decoration ---
+LOGO = Path(__file__).resolve().parent.parent / "ui" / "brand" / "arc-yellow.svg"
+
+
+def draw_logo(c, x, y, width):
+    """The ARC wordmark (ui/brand/arc-yellow.svg) with its letters' bottom-left at (x, y), `width` wide."""
+    from svglib.svglib import svg2rlg
+    from reportlab.graphics import renderPDF
+    d = svg2rlg(str(LOGO))
+    k = width / 191.5                       # the letters span x 45-236.5 and y 118-163.6 of the 283.5 box
+    d.scale(k, k)
+    renderPDF.draw(d, c, x - 45 * k, y - (283.5 - 163.6) * k)
+
+
 def cover(c, doc):
     c.saveState()
     c.setFillColor(DARK)
     c.rect(0, 0, PAGE_W, PAGE_H, fill=1, stroke=0)
-    c.setFillColor(LIME)
-    c.setStrokeColor(LIME)
-    c.setLineWidth(2)
-    c.circle(M + 6, PAGE_H - 40 * mm, 6, fill=0, stroke=1)
-    c.circle(M + 6, PAGE_H - 40 * mm, 2, fill=1, stroke=0)
+    draw_logo(c, M, PAGE_H - 48 * mm, 42 * mm)
     c.setFillColor(colors.HexColor("#F6F2E8"))
-    c.setFont("Arial-Bold", 11)
-    c.drawString(M + 18, PAGE_H - 40 * mm - 4, "DJ Intelligence")
     c.setFont("Arial-Bold", 38)
     c.drawString(M, PAGE_H - 105 * mm, "How the app works")
     c.setFont("Arial", 16)
@@ -195,7 +204,7 @@ def page(c, doc):
     c.saveState()
     c.setFont("Arial", 8)
     c.setFillColor(DIM)
-    c.drawString(M, 12 * mm, "DJ Intelligence · How the app works")
+    c.drawString(M, 12 * mm, "ARC · How the app works")
     c.drawRightString(PAGE_W - M, 12 * mm, str(doc.page))
     c.setStrokeColor(RULE)
     c.setLineWidth(0.5)
@@ -204,7 +213,7 @@ def page(c, doc):
 
 
 doc = BaseDocTemplate(OUT, pagesize=A4, leftMargin=M, rightMargin=M, topMargin=M, bottomMargin=22 * mm,
-                      title="DJ Intelligence: How the app works", author="DJ Intelligence",
+                      title="ARC: How the app works", author="ARC",
                       subject="Step-by-step user guide")
 frame = Frame(M, 22 * mm, PAGE_W - 2 * M, PAGE_H - M - 22 * mm, id="f", leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)
 doc.addPageTemplates([PageTemplate("cover", [frame], onPage=cover), PageTemplate("page", [frame], onPage=page)])
@@ -235,7 +244,7 @@ story += [t]
 
 # ----------------------------------------------------------------- overview ---
 story += [PageBreak(), P("OVERVIEW", "eyebrow"), P("The app in one page", "h1"), Rule(),
-          P("DJ Intelligence analyses the music in your folders and helps you prepare DJ sets: what each track sounds "
+          P("ARC analyses the music in your folders and helps you prepare DJ sets: what each track sounds "
             "like, which tracks belong together, how a set should rise and fall, and how two tracks will sound when you mix "
             "them. It runs entirely on your Mac. The finished set goes to Rekordbox as a playlist with cue points.", "lede"),
           P("The seven screens, in the order you use them", "h2"), workflow(), Spacer(1, 6),
@@ -275,7 +284,7 @@ story += [PageBreak(), P("GETTING STARTED", "eyebrow"), P("Install and start", "
             "BPM, key, loudness, structure, energy and drive still work, but mood, vocals, style, similarity and the "
             "map don't."),
           P("Starting the app", "h2"),
-          *bullets(["<b>Built app:</b> open <i>DJ Intelligence.app</i> (in <font face='Courier'>ui/src-tauri/target/release/bundle/macos/</font>). "
+          *bullets(["<b>Built app:</b> open <i>ARC.app</i> (in <font face='Courier'>ui/src-tauri/target/release/bundle/macos/</font>). "
                     "To rebuild it after an update: <font face='Courier'>cd dj-intelligence/ui &amp;&amp; npx tauri build</font>.",
                     "<b>While developing:</b> <font face='Courier'>cd dj-intelligence/ui &amp;&amp; npx tauri dev</font>.",
                     "The app starts the engine for you. If you see <i>“The analysis engine is not reachable”</i>, start it "
@@ -291,7 +300,7 @@ story += [PageBreak(), P("GETTING STARTED", "eyebrow"), P("Install and start", "
                  ["Copies of Rekordbox's database read by imports", "…/DJ Intelligence/rekordbox/ (newest 3)"],
                  ["Rendered transition previews (a cache)", "…/DJ Intelligence/previews/ (newest 40)"],
                  ["Analysis models", "…/DJ Intelligence/models/"],
-                 ["Exports", "~/Music/DJ Intelligence Exports/ unless you choose another place"],
+                 ["Exports", "~/Music/ARC Exports/ unless you choose another place"],
                  ["Log", "~/Library/Logs/DJ Intelligence/engine.log"]], [70 * mm, W - 70 * mm])]
 
 # ----------------------------------------------------------------- 1 dashboard ---
@@ -351,7 +360,7 @@ story += [steps(["Open <b>Library</b>. Click a column header to sort; click agai
                  "Click a track to open its details on the right: file, tags, technical details and analysis status. "
                  "Use the arrow keys to move through the list.",
                  "Edit a title, artist or other tag in the details panel. The edit is stored in the app (marked "
-                 "<i>Edited in DJ Intelligence, file unchanged</i>); the file itself is never written.",
+                 "<i>Edited in ARC, file unchanged</i>); the file itself is never written.",
                  "Double-click an analysed track to open it in <b>Track DNA</b>."]),
           box("BPM and key written by other software (Rekordbox, Beatport, Mixed In Key) are shown as <i>tag</i> values, "
               "never mixed into the app's own measurements. When the two disagree, that's worth a listen.", "tip")]
@@ -538,7 +547,7 @@ story += [P("A. Import your Rekordbox library (read-only)", "h2"),
           P("Then, in Rekordbox", "h3"),
           steps(["Rekordbox › Preferences › Advanced › Database › <b>rekordbox xml</b>: choose the exported file.",
                  "If the <i>rekordbox xml</i> tree isn't visible in the browser, turn it on under View › Layout.",
-                 "Open rekordbox xml › <b>DJ Intelligence</b>, right-click the playlist and choose <b>Import Playlist</b>.",
+                 "Open rekordbox xml › <b>ARC</b>, right-click the playlist and choose <b>Import Playlist</b>.",
                  "Tracks already in your collection keep their Rekordbox data; new tracks are analysed by Rekordbox as usual.",
                  "For a track already in your collection, Rekordbox may keep its own hot cues instead of yours. The export "
                  "notes say how many tracks this applies to; check their pads after importing."]),
@@ -556,7 +565,7 @@ story += [P("A. Import your Rekordbox library (read-only)", "h2"),
                  "For the full Pioneer USB library (with waveforms and analysis for the players), import the XML in "
                  "Rekordbox and export to the drive from Rekordbox.",
                  "Or click <b>Copy files to drive</b> to copy the files (originals untouched) with a playlist into "
-                 "<i>DJ Intelligence/&lt;set name&gt;/</i> on the drive, for browsing the drive's folders on the player."]),
+                 "<i>ARC/&lt;set name&gt;/</i> on the drive, for browsing the drive's folders on the player."]),
           P("E. Backups", "h2"),
           P("The <b>Backups</b> panel shows the database's integrity check and every backup. <b>Back up now</b> makes one; "
             "<b>Restore…</b> puts the database back to that moment (sets, crates, ratings, corrections, transitions). "

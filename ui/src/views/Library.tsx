@@ -188,7 +188,7 @@ export default function Library({ rev, onScan, goDashboard, onOpenDna }: { rev: 
                     <div className="cell art">{art ? <img src={art} loading="lazy" alt="" /> : <span className="noart" />}</div>
                     <div className="cell strong" title={r.title ?? r.rel_path}>
                       {r.title ?? <span className="dim">{r.rel_path.split("/").pop()}</span>}
-                      {r.override_count > 0 && <span className="edited" title="Edited in DJ Intelligence (file unchanged)">●</span>}
+                      {r.override_count > 0 && <span className="edited" title="Edited in ARC (file unchanged)">●</span>}
                       {r.missing ? <span className="flag">missing</span> : null}
                       {r.scan_error ? <span className="flag err">unreadable</span> : null}
                     </div>

@@ -1,4 +1,4 @@
-# DJ Intelligence — Architecture
+# ARC — Architecture
 
 Status: Phase 1 (architecture) done · Phase 2 (desktop foundation) built · Phases 3–8 planned.
 

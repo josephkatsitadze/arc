@@ -3,7 +3,7 @@
   * M3U8: plain playlist, absolute paths (or relative, next to copied files on a USB drive).
   * Rekordbox XML: the documented import path (Rekordbox > Preferences > Advanced > Database >
     rekordbox xml, then the "rekordbox xml" tree in the browser). One XML can hold several sets/crates
-    under a "DJ Intelligence" folder. Options:
+    under an "ARC" folder. Options:
       - bpm_key: write our measured BPM and key (otherwise Rekordbox's own analysis is used)
       - mix_cues: memory cues at the mix-out / mix-in points of each transition in a set,
         placed on Rekordbox's beat grid when the import knows it
@@ -34,7 +34,7 @@ import numpy as np
 from . import config, explorer, transitions
 from .analysis.keys import name as key_name
 
-EXPORT_DIR = Path.home() / "Music" / "DJ Intelligence Exports"
+EXPORT_DIR = Path.home() / "Music" / "ARC Exports"
 FORBIDDEN = [Path.home() / "Library" / "Pioneer"]
 KINDS = {"flac": "FLAC File", "mp3": "MP3 File", "wav": "WAV File", "aiff": "AIFF File", "aif": "AIFF File",
          "m4a": "M4A File", "aac": "M4A File", "alac": "M4A File"}
@@ -257,7 +257,7 @@ def build_xml(conn: sqlite3.Connection, srcs: list[dict], *, bpm_key: bool = Tru
                     cue_map.setdefault(k, []).extend(v)
     hot = hot_cue_map(conn, list(tracks)) if hot_cues else {}
     root = ET.Element("DJ_PLAYLISTS", Version="1.0.0")
-    ET.SubElement(root, "PRODUCT", Name="DJ Intelligence", Version=config.ENGINE_VERSION, Company="")
+    ET.SubElement(root, "PRODUCT", Name="ARC", Version=config.ENGINE_VERSION, Company="")
     coll = ET.SubElement(root, "COLLECTION", Entries=str(len(tracks)))
     grids_written = 0
     for tid in dict.fromkeys(i for i in all_ids if i in tracks):
@@ -291,7 +291,7 @@ def build_xml(conn: sqlite3.Connection, srcs: list[dict], *, bpm_key: bool = Tru
                           Red=str(int(rgb[1:3], 16)), Green=str(int(rgb[3:5], 16)), Blue=str(int(rgb[5:7], 16)))
     pl = ET.SubElement(root, "PLAYLISTS")
     top = ET.SubElement(pl, "NODE", Type="0", Name="ROOT", Count="1")
-    folder = ET.SubElement(top, "NODE", Type="0", Name="DJ Intelligence", Count=str(len(srcs)))
+    folder = ET.SubElement(top, "NODE", Type="0", Name="ARC", Count=str(len(srcs)))
     for s in srcs:
         ids = [i for i in s["track_ids"] if i in tracks]
         node = ET.SubElement(folder, "NODE", Name=s["name"], Type="1", KeyType="0", Entries=str(len(ids)))
@@ -323,7 +323,7 @@ def export_xml(conn: sqlite3.Connection, source_ids: list[str], path: str | None
     srcs = [resolve(conn, s) for s in source_ids]
     if not any(s["track_ids"] for s in srcs):
         raise ValueError("nothing to export: the chosen sets/crates are empty")
-    label = name or (srcs[0]["name"] if len(srcs) == 1 else f"DJ Intelligence {datetime.now():%Y-%m-%d}")
+    label = name or (srcs[0]["name"] if len(srcs) == 1 else f"ARC {datetime.now():%Y-%m-%d}")
     if path is None:
         EXPORT_DIR.mkdir(parents=True, exist_ok=True)
     target = _check_target(Path(path or default_path(label, ".xml")), (".xml",))
@@ -412,7 +412,7 @@ def usb_status() -> dict:
 
 
 def usb_copy(conn: sqlite3.Connection, source: str, volume: str) -> dict:
-    """Copy a set's files (originals untouched) to <volume>/DJ Intelligence/<name>/ with a relative M3U8."""
+    """Copy a set's files (originals untouched) to <volume>/ARC/<name>/ with a relative M3U8."""
     vol = Path(volume)
     if not vol.is_dir() or vol.parent != Path("/Volumes"):
         raise ValueError("choose a mounted drive under /Volumes")
@@ -423,7 +423,7 @@ def usb_copy(conn: sqlite3.Connection, source: str, volume: str) -> dict:
     if not v.get("fits"):
         raise ValueError("not enough free space on the drive")
     files = [t for t in chk["tracks"] if Path(t["path"]).exists()]
-    dest = vol / "DJ Intelligence" / _safe_name(chk["name"])
+    dest = vol / "ARC" / _safe_name(chk["name"])
     with _usb_lock:
         if _usb_job.get("busy"):
             raise ValueError("a copy is already running")

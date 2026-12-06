@@ -700,7 +700,7 @@ function DuplicatesView({ onOpenDna, onChanged }: { onOpenDna: (id: number) => v
               The database is backed up first.
             </p>
             {plan.in_rekordbox > 0 && (
-              <p className="warn-t small">{plan.in_rekordbox} of these are in your Rekordbox collection. Rekordbox will show them as missing: relink them to the kept file in Rekordbox, or remove them there. DJ Intelligence never edits Rekordbox.</p>
+              <p className="warn-t small">{plan.in_rekordbox} of these are in your Rekordbox collection. Rekordbox will show them as missing: relink them to the kept file in Rekordbox, or remove them there. ARC never edits Rekordbox.</p>
             )}
             {plan.items.map((i) => (
               <div key={i.id} className="plan-item">

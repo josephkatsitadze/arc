@@ -219,7 +219,7 @@ function XmlExport({ sources, dir, onDone }: { sources: ExportSource[]; dir: str
 
   const go = async (kind: "xml" | "m3u8") => {
     setErr(null);
-    const label = chosen.length === 1 ? nameOf(chosen[0]) : `DJ Intelligence ${new Date().toISOString().slice(0, 10)}`;
+    const label = chosen.length === 1 ? nameOf(chosen[0]) : `ARC ${new Date().toISOString().slice(0, 10)}`;
     const path = await pickSave(label, kind === "xml" ? ".xml" : ".m3u8", dir);
     if (!path) return;
     setBusy(true);
@@ -263,7 +263,7 @@ function XmlExport({ sources, dir, onDone }: { sources: ExportSource[]; dir: str
           {res.kind === "xml" && (
             <ol className="howto small dim">
               <li>Rekordbox › Preferences › Advanced › Database › rekordbox xml: choose this file. (Show the “rekordbox xml” tree under View › Layout if it's hidden.)</li>
-              <li>In the browser, open rekordbox xml › DJ Intelligence, right-click the playlist and choose Import Playlist.</li>
+              <li>In the browser, open rekordbox xml › ARC, right-click the playlist and choose Import Playlist.</li>
               <li>Tracks already in your collection keep their Rekordbox data. New tracks are analysed by Rekordbox as usual.</li>
             </ol>
           )}

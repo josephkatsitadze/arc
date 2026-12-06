@@ -34,7 +34,7 @@ async def lifespan(_: FastAPI):
     jobs.cancel_analysis()
 
 
-app = FastAPI(title="DJ Intelligence engine", version=config.ENGINE_VERSION, lifespan=lifespan)
+app = FastAPI(title="ARC engine", version=config.ENGINE_VERSION, lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["tauri://localhost", "http://tauri.localhost", "http://localhost:5173", "http://127.0.0.1:5173"],

@@ -9,6 +9,7 @@ HOST = "127.0.0.1"
 PORT = int(os.environ.get("DJINT_PORT", "47815"))
 
 _home = os.environ.get("DJINT_HOME")
+# Data stays in the "DJ Intelligence" folder from before the app was renamed ARC, so existing libraries are kept.
 DATA_DIR = Path(_home) if _home else Path.home() / "Library" / "Application Support" / "DJ Intelligence"
 LOG_DIR = Path(_home) / "logs" if _home else Path.home() / "Library" / "Logs" / "DJ Intelligence"
 

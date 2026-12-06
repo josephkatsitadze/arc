@@ -1,4 +1,4 @@
-# DJ Intelligence
+# ARC
 
 A local, offline macOS app that analyses a DJ library and helps build DJ sets. Built for Apple Silicon.
 
@@ -14,7 +14,7 @@ Still to do in Phase 8: a self-contained `.app` (the engine bundled instead of r
 
 Design and roadmap: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 
-User guide (PDF, step by step): [docs/DJ-Intelligence-User-Guide.pdf](docs/DJ-Intelligence-User-Guide.pdf). Rebuild it after changes with `uv run --no-project --with reportlab python docs/make_guide.py`.
+User guide (PDF, step by step): [docs/ARC-User-Guide.pdf](docs/ARC-User-Guide.pdf). Rebuild it after changes with `uv run --no-project --with reportlab --with svglib python docs/make_guide.py`.
 
 ## Guarantees
 
@@ -60,7 +60,7 @@ Build a standalone `.app`:
 
 ```bash
 cd dj-intelligence/ui && npx tauri build
-open "src-tauri/target/release/bundle/macos/DJ Intelligence.app"
+open "src-tauri/target/release/bundle/macos/ARC.app"
 ```
 
 The app starts the engine itself from `engine/.venv`, and stops it when you quit. If an engine is already running on port 47815, the app reuses it. In Phase 2 the built `.app` still expects the project folder to stay where it is; a fully self-contained bundle (frozen engine) is part of Phase 8.
@@ -96,10 +96,12 @@ uv run pytest -q
 | Artwork cache | `~/Library/Application Support/DJ Intelligence/artwork/` |
 | Backups | `~/Library/Application Support/DJ Intelligence/backups/` (daily, before every migration, Rekordbox import and folder removal, and on demand; newest 20 kept) |
 | Rekordbox snapshots | `~/Library/Application Support/DJ Intelligence/rekordbox/` (the copies of `master.db` that imports read; newest 3 kept) |
-| Exports | `~/Music/DJ Intelligence Exports/` by default (you choose the file) |
+| Exports | `~/Music/ARC Exports/` by default (you choose the file) |
 | Analysis features | `~/Library/Application Support/DJ Intelligence/features/<id>.npz`, `<id>.ml.npz` |
 | Models | `~/Library/Application Support/DJ Intelligence/models/` (override with `DJINT_MODELS`) |
 | Logs | `~/Library/Logs/DJ Intelligence/engine.log` |
+
+These folders keep the name *DJ Intelligence* from before the app was renamed ARC, so an existing library, its analysis and backups carry over unchanged.
 
 Set `DJINT_HOME=/some/folder` to use a separate database, for example for testing.
 
@@ -183,9 +185,9 @@ Measured on this M2 Max with `~/Music/DJ Library` (1,045 files, 41 GB): first fu
 
 - **Rekordbox import, read-only.** Reads Rekordbox 6/7's `master.db` through pyrekordbox from a *copy* made into the app's data folder (the original is only read by the copy; Rekordbox can stay open), or a `rekordbox.xml` you export from Rekordbox. Imports the playlist tree, Rekordbox's BPM, key, rating, colour, comment and play count, memory and hot cues, and Rekordbox's beat grids. Tracks are matched by path, then by file name and size. Rekordbox values stay separate from ours. Any playlist can be turned into a crate.
 - **Our analysis against Rekordbox's**, on this library (743 of 751 Rekordbox tracks matched): BPM 708/742 within 0.5 (4 more at half/double), key 436/742 identical, beat grid 39% within 10 ms and 57% within 20 ms of Rekordbox's, bar start agreeing on 47% of tracks. The grid result confirms the Phase 6 finding and is why grid export is off by default.
-- **Rekordbox XML export** of one or more sets/crates into a "DJ Intelligence" folder: tags (with your overrides), our BPM and key (optional), your ratings, memory cues at each set's mix-out / mix-in points from the Transition Lab, and your hot cues A–H from Track DNA (name, colour). For tracks already in the Rekordbox collection, Rekordbox may keep its own hot cues on import (not yet confirmed). Cues are moved onto Rekordbox's grid (nearest beat) for imported tracks; where our bar and Rekordbox's bar disagree the export says so per track. Our beat grid can be written but is off by default. Import in Rekordbox via Preferences › Advanced › Database › rekordbox xml. **Not yet confirmed in Rekordbox itself.**
+- **Rekordbox XML export** of one or more sets/crates into a "ARC" folder: tags (with your overrides), our BPM and key (optional), your ratings, memory cues at each set's mix-out / mix-in points from the Transition Lab, and your hot cues A–H from Track DNA (name, colour). For tracks already in the Rekordbox collection, Rekordbox may keep its own hot cues on import (not yet confirmed). Cues are moved onto Rekordbox's grid (nearest beat) for imported tracks; where our bar and Rekordbox's bar disagree the export says so per track. Our beat grid can be written but is off by default. Import in Rekordbox via Preferences › Advanced › Database › rekordbox xml. **Not yet confirmed in Rekordbox itself.**
 - **M3U8** export of a set or crate.
-- **USB preparation.** Checks every file of a set against a conservative Pioneer profile (format, sample rate, bit depth; values above 48 kHz are "check", not confirmed for the XDJ-AZ) and the drive's file system (APFS/NTFS flagged), then optionally copies the files with a relative M3U8 to `<drive>/DJ Intelligence/<set>/`. The full Pioneer USB library (`export.pdb`, waveforms for the players) is undocumented and is left to Rekordbox: import the XML, then export to the drive from Rekordbox.
+- **USB preparation.** Checks every file of a set against a conservative Pioneer profile (format, sample rate, bit depth; values above 48 kHz are "check", not confirmed for the XDJ-AZ) and the drive's file system (APFS/NTFS flagged), then optionally copies the files with a relative M3U8 to `<drive>/ARC/<set>/`. The full Pioneer USB library (`export.pdb`, waveforms for the players) is undocumented and is left to Rekordbox: import the XML, then export to the drive from Rekordbox.
 - **Backups and recovery.** Integrity check (SQLite `quick_check`) at every start; a damaged database is moved aside (never deleted) and the newest good backup restored automatically, and the app says so. Any backup can be restored from the Export screen; the current state is backed up first. Tested by corrupting a database in the test suite.
 - **Lossless check** (an analysis stage, ~0.3 s per track). Looks for the steep high-frequency cut-off that MP3 and AAC encoders leave (about 16 kHz at 128 kbps, 19–20.5 kHz at 256–320 kbps). The cut-off survives conversion to FLAC, WAV or AIFF; genuine recordings roll off gradually. Also flags 88.2/96 kHz files with nothing above ~24 kHz (upsampled) and 24-bit files that only use 16 bits (padded). Verdicts: no lossy traces, made from a lossy file (with the likely bitrate), possibly from a lossy file (a 256–320 kbps cut-off looks like a mastering filter, so this is never stated as fact), upsampled, padded, can't judge (too little high-frequency content). Shown as a Library column (sortable), in the inspector and Track DNA with the measurements, and on the Overview page. Calibrated on MP3 transcodes of real tracks: 128, 192 and 256 kbps detected, 320 kbps reported as "possibly"; FFmpeg's AAC at 256 kbps leaves no cut-off and is **not** detected. On this library: 1,035 no lossy traces, 3 made from a lossy file, 5 possibly, 2 padded.
 - **Duplicate removal** (Explorer › Duplicates): exact (same decoded audio or identical file), probable (same artist/title, length within 3 s) and same-recording (sound embedding, same length) groups. Different mixes and edits are never grouped. Each group suggests which copy to keep: real lossless first, then resolution, then the copy in Rekordbox and your sets. Nothing is selected until you choose; a review lists every file, what is kept and warnings (in your Rekordbox collection, used in sets) before anything moves. Files go to the macOS Trash through NSFileManager (no permission prompt) and can be restored from the same screen; every group keeps at least one copy; the database is backed up first; set positions, crate entries, rating, tags and hot cues move to the kept copy. On this library: 126 groups, 7.3 GB in extra copies.

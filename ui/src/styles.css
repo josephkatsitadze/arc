@@ -71,17 +71,14 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: def
 
 /* ---------- boot ---------- */
 .boot { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
-.boot-mark { font: 600 26px var(--display); letter-spacing: -0.02em; margin-bottom: 8px; }
+.boot-mark { margin-bottom: 14px; }
 .boot pre { font-family: var(--mono); background: var(--panel-2); padding: 10px 14px; border: 1px solid var(--line-2); border-radius: 4px; }
 
 /* ---------- shell ---------- */
 .shell { display: grid; grid-template-columns: 228px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); height: 100%; }
 .sidebar { border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 38px 0 14px; background: var(--side); -webkit-app-region: drag; }
 .sidebar nav, .sidebar button { -webkit-app-region: no-drag; }
-.brand { display: flex; align-items: center; gap: 10px; padding: 0 18px 22px; }
-.brand-mark { width: 14px; height: 14px; border: 2px solid var(--accent); border-radius: 50%; position: relative; }
-.brand-mark::after { content: ""; position: absolute; inset: 3px; background: var(--accent); border-radius: 50%; }
-.brand-name { font: 600 13px var(--display); letter-spacing: -0.01em; }
+.brand { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; padding: 0 20px 20px; }
 .brand-sub { font: 10px var(--mono); color: var(--faint); }
 nav { display: flex; flex-direction: column; padding: 0 8px; gap: 1px; }
 .nav-entry { display: contents; }
