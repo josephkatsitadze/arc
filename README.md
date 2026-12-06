@@ -16,6 +16,8 @@ Still to do in Phase 8: checking the XML import in Rekordbox itself.
 
 **[Download ARC for macOS](https://github.com/josephkatsitadze/arc/releases/latest)**: the `.dmg` on the latest release. It needs a Mac with Apple Silicon (M1 or later). Everything it needs is inside the app: its own Python engine and the pretrained models. Nothing else has to be installed, and it works offline.
 
+**Updates.** From 0.5.1 on, ARC tells you when a new version is out: once a day it asks GitHub for the latest release (a plain request; nothing about you or your library is sent), shows a notice in the sidebar with what's new, and opens the download page when you click **Download**. It never downloads or installs anything by itself. Click the version line under the ARC logo to check now or turn the check off. Versions up to 0.5.0 don't have this: to hear about releases, watch the repository on GitHub (Watch › Custom › Releases).
+
 1. Open the `.dmg` and drag **ARC** onto **Applications**.
 2. Open ARC. **The first time**, macOS will refuse to open it, because ARC is not signed with a paid Apple Developer ID. Open **System Settings → Privacy & Security**, scroll down to the message about ARC and click **Open Anyway**, then confirm. You only need to do this once.
    If macOS instead says the app "is damaged", run this once in Terminal, then open ARC again:

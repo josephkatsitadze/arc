@@ -8,6 +8,7 @@ import Library from "./views/Library";
 import Export from "./views/Export";
 import TrackDNA from "./views/TrackDNA";
 import Logo from "./components/Logo";
+import UpdateNotice from "./components/UpdateNotice";
 
 export type ViewId = "dashboard" | "library" | "dna" | "explorer" | "architect" | "transitions" | "export";
 
@@ -28,6 +29,8 @@ export default function App() {
   const clearExTab = useCallback(() => setExTab(null), []);
   const [engine, setEngine] = useState<"connecting" | "up" | "down">("connecting");
   const [version, setVersion] = useState("");
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const [updateWaiting, setUpdateWaiting] = useState(false);
   const [scan, setScan] = useState<ScanStatus | null>(null);
   const [analysis, setAnalysis] = useState<AnalysisStatus | null>(null);
   const [libraryRev, setLibraryRev] = useState(0); // bump to make views refetch
@@ -143,7 +146,9 @@ export default function App() {
       <aside className="sidebar" data-tauri-drag-region>
         <div className="brand" data-tauri-drag-region>
           <Logo height={20} />
-          <div className="brand-sub">offline · engine {version}</div>
+          <button className="brand-sub brand-ver" onClick={() => setAboutOpen(true)} title="About ARC and updates">
+            offline · engine {version}{updateWaiting && <span className="upd-dot" title="An update is available" />}
+          </button>
         </div>
         <nav>
           {NAV.map((n, i) => (
@@ -157,6 +162,7 @@ export default function App() {
           ))}
         </nav>
         <div className="sidebar-foot">
+          <UpdateNotice open={aboutOpen} setOpen={setAboutOpen} onStatus={(u) => setUpdateWaiting(u.update_available)} />
           {analysis?.busy && (
             <div className="scan-mini">
               <div className="scan-mini-label">

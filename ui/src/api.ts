@@ -299,6 +299,27 @@ export interface ScanRun {
   errors: number;
 }
 
+export interface UpdateRelease {
+  version: string;
+  name: string;
+  url: string;
+  published_at: string | null;
+  notes: string;
+  dmg: { name: string; size: number } | null;
+}
+
+/** The update notice: the engine asks GitHub at most once a day (when enabled). */
+export interface UpdateStatus {
+  current: string;
+  enabled: boolean;
+  checked_at: number | null;
+  error: string | null;
+  latest: UpdateRelease | null;
+  update_available: boolean;
+  show: boolean;
+  releases_url: string;
+}
+
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const r = await fetch(ENGINE + path, {
     ...init,
@@ -435,6 +456,11 @@ export const api = {
   previewStatus: () => req<{ available: boolean; reason: string | null; approaches: Record<string, string> }>("/transitions/preview-status"),
   renderPreview: (body: { a: number; b: number; plan: TPlan } & Partial<PreviewSettings>) =>
     req<PreviewRender>("/transitions/preview", { method: "POST", body: JSON.stringify(body) }),
+  update: () => req<UpdateStatus>("/update"),
+  updateCheckNow: () => req<UpdateStatus>("/update/check", { method: "POST" }),
+  updateSettings: (enabled: boolean) => req<UpdateStatus>("/update/settings", { method: "PUT", body: JSON.stringify({ enabled }) }),
+  updateDismiss: (version: string) => req<UpdateStatus>("/update/dismiss", { method: "POST", body: JSON.stringify({ version }) }),
+  updateOpen: () => req<{ ok: boolean; url: string }>("/update/open", { method: "POST" }),
   health: () => req<{ ok: boolean; version: string; db: string; recovery: Recovery | null }>("/health"),
   backups: () => req<{ backups: BackupFile[]; dir: string; keep: number; check: string; recovery: Recovery | null }>("/backups"),
   restoreBackup: (name: string) => req<{ restored: string; safety_backup: string | null }>("/backups/restore", { method: "POST", body: JSON.stringify({ name }) }),

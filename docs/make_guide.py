@@ -193,7 +193,7 @@ def cover(c, doc):
     c.setFont("Arial", 9.5)
     c.setFillColor(colors.HexColor("#8FA6B8"))
     y = 38 * mm
-    for line in ["Local and offline · macOS on Apple Silicon", "Engine 0.5.0 · December 2026 · covers Phases 2–6 and 8",
+    for line in ["Local and offline · macOS on Apple Silicon", "Engine 0.5.1 · December 2026 · covers Phases 2–6 and 8",
                  "Music files are only moved (to the Trash) when you remove a duplicate yourself."]:
         c.drawString(M, y, line)
         y -= 14
@@ -621,6 +621,10 @@ story += [PageBreak(), P("YOUR DATA", "eyebrow"), P("Your data and safety", "h1"
                  ["Damage", "Checked every time the engine starts. A damaged database is set aside (never deleted) and "
                   "the newest good backup is restored automatically; the Rekordbox &amp; USB screen tells you what happened."],
                  ["Interruptions", "A scan or analysis that stops (quit, crash, power) continues where it left off."],
+                 ["Going online", "Only to check for updates: once a day ARC asks GitHub for its latest release; nothing "
+                  "about you or your library is sent. A new version shows a notice in the sidebar; <b>Download</b> opens its "
+                  "page, and you install it by dragging the new ARC onto Applications (your library is kept). Click the "
+                  "version under the ARC logo to check now or turn this off."],
                  ["Network", "The engine only listens on your own Mac. Nothing is uploaded."]], [34 * mm, W - 34 * mm]),
           P("Speed on this Mac (M2 Max, 1,045 tracks)", "h2"),
           table([["Operation", "Time"],

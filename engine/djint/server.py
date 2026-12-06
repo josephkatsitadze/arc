@@ -13,7 +13,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from . import architect, config, cues, db, dna, explorer, export, library, logs, preview, rekordbox, sets, tidy, transitions, userdata
+from . import architect, config, cues, db, dna, explorer, export, library, logs, preview, rekordbox, sets, tidy, transitions, updates, userdata
 from .jobs import jobs
 
 log = logging.getLogger(__name__)
@@ -65,6 +65,41 @@ class OverrideIn(BaseModel):
 @app.get("/health")
 def health():
     return {"ok": True, "version": config.ENGINE_VERSION, "db": str(config.DB_PATH), "recovery": db.LAST_RECOVERY}
+
+
+# ---- update notice (the one network request; see updates.py) ------------
+class UpdateSettingsIn(BaseModel):
+    enabled: bool
+
+
+class UpdateDismissIn(BaseModel):
+    version: str
+
+
+@app.get("/update")
+def update_status(check: bool = True):
+    """The update notice. check=True asks GitHub only when enabled and a day has passed."""
+    return updates.check() if check else updates.status()
+
+
+@app.post("/update/check")
+def update_check_now():
+    return updates.check(force=True)
+
+
+@app.put("/update/settings")
+def update_settings(body: UpdateSettingsIn):
+    return updates.set_enabled(body.enabled)
+
+
+@app.post("/update/dismiss")
+def update_dismiss(body: UpdateDismissIn):
+    return updates.dismiss(body.version)
+
+
+@app.post("/update/open")
+def update_open():
+    return updates.open_release()
 
 
 # ---- folders -------------------------------------------------------------
