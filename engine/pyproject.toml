@@ -1,7 +1,8 @@
 [project]
 name = "djint"
 version = "0.4.0"
-description = "DJ Intelligence analysis engine (local, offline)"
+description = "ARC analysis engine (local, offline)"
+license = "AGPL-3.0-only"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastapi>=0.115",

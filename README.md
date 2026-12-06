@@ -195,6 +195,12 @@ Measured on this M2 Max with `~/Music/DJ Library` (1,045 files, 41 GB): first fu
 
 ## Licences
 
+**ARC is free software under the GNU Affero General Public License v3.0** (see [LICENSE](LICENSE)). You may use, study, share and change it; if you share a changed version, or run one as a service for others, its source must be available under the same licence. AGPL-3.0 is required because ARC uses Essentia, which is AGPL-3.0.
+
+The analysis models are **not** part of ARC. The app downloads them on request from the Music Technology Group (Universitat Pompeu Fabra), under CC BY-NC-SA 4.0: they may not be used commercially, so ARC as a whole must not be sold or used commercially while it relies on them.
+
+### Third-party libraries
+
 Phase 2 uses FastAPI and Uvicorn (MIT/BSD), mutagen (GPL-2.0+), Pillow (HPND), React (MIT), Tauri (MIT/Apache-2.0) and TanStack Virtual (MIT).
 
 Phase 8 adds pyrekordbox (MIT) with SQLAlchemy (MIT) and sqlcipher3 (zlib), used only to read a copy of Rekordbox's database.
@@ -205,4 +211,4 @@ Phase 3 adds:
 
 Phase 4 needs no extra libraries (the library map that used scikit-learn and umap-learn was removed in December 2026).
 
-The **pretrained models (MTG, CC BY-NC-SA 4.0)** are for personal, non-commercial use. See the licensing section of the architecture document before ever distributing the app.
+The **pretrained models (MTG, CC BY-NC-SA 4.0)** are for non-commercial use only; see above and the licensing section of the architecture document.
