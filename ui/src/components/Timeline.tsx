@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { HotCue, TrackDNA } from "../api";
 import { fmtTime } from "../format";
+import { C, WAVE } from "../theme";
 
 export const SECTION_COLORS: Record<string, string> = {
-  intro: "#3a3a42",
-  groove: "#4b4537",
-  build: "#7a5a22",
-  drop: "#b8461a",
-  peak: "#ff5b1f",
-  breakdown: "#2f4a63",
-  outro: "#3a3a42",
+  intro: "#1d4e6b",
+  groove: "#2b5f7e",
+  build: "#6f7f3a",
+  drop: "#b5d14a",
+  peak: C.lime,
+  breakdown: "#4d5f80",
+  outro: "#1d4e6b",
 };
 
 const H = { sections: 20, wave: 132, gap: 6, curves: 74, kick: 8, voice: 8 };
@@ -60,7 +61,7 @@ export default function Timeline({ dna, time, onSeek, voice, hotCues }: { dna: T
       g.fillStyle = SECTION_COLORS[s.label] ?? "#333";
       g.fillRect(X(s.start), 0, Math.max(1, X(s.end) - X(s.start) - 1), H.sections - 4);
       if (X(s.end) - X(s.start) > 46) {
-        g.fillStyle = s.label === "peak" || s.label === "drop" ? "#160700" : "#d8d4cc";
+        g.fillStyle = s.label === "peak" || s.label === "drop" ? C.midnight : C.cheviot;
         g.font = "10px 'SF Mono', ui-monospace, monospace";
         g.fillText(s.label.toUpperCase(), X(s.start) + 5, 11);
       }
@@ -72,13 +73,13 @@ export default function Timeline({ dna, time, onSeek, voice, hotCues }: { dna: T
     for (let i = 0; i < bars.length; i += 8) {
       const x = Math.round(X(bars[i])) + 0.5;
       const strong = i % 32 === 0;
-      g.strokeStyle = strong ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.06)";
+      g.strokeStyle = strong ? "rgba(192,214,234,0.22)" : "rgba(192,214,234,0.08)";
       g.beginPath();
       g.moveTo(x, yWave);
       g.lineTo(x, TOTAL - 12);
       g.stroke();
       if (strong) {
-        g.fillStyle = "#5e5b55";
+        g.fillStyle = "#7590a6";
         g.fillText(String(i + 1), x + 3, TOTAL - 2);
       }
     }
@@ -87,9 +88,9 @@ export default function Timeline({ dna, time, onSeek, voice, hotCues }: { dna: T
     if (wave) {
       const n = wave.low.length;
       const layers: [Uint8Array, string, number][] = [
-        [wave.low, "#c2532a", 1.0],
-        [wave.mid, "#d9d3c6", 0.72],
-        [wave.high, "#7f9cf5", 0.48],
+        [wave.low, WAVE.low, 1.0],
+        [wave.mid, WAVE.mid, 0.72],
+        [wave.high, WAVE.high, 0.48],
       ];
       for (const [arr, color, scale] of layers) {
         g.fillStyle = color;
@@ -107,9 +108,9 @@ export default function Timeline({ dna, time, onSeek, voice, hotCues }: { dna: T
 
     // curves 1-10
     const yC = yWave + H.wave + H.gap;
-    g.fillStyle = "#0e0e10";
+    g.fillStyle = C.canvas;
     g.fillRect(0, yC, w, H.curves);
-    g.strokeStyle = "rgba(255,255,255,0.05)";
+    g.strokeStyle = "rgba(192,214,234,0.07)";
     for (const v of [2.5, 5, 7.5]) {
       const y = yC + H.curves - ((v - 1) / 9) * H.curves + 0.5;
       g.beginPath();
@@ -132,8 +133,8 @@ export default function Timeline({ dna, time, onSeek, voice, hotCues }: { dna: T
       g.setLineDash([]);
       g.lineWidth = 1;
     };
-    curve(dna.curves?.drive, "#ff5b1f", [4, 3]);
-    curve(dna.curves?.energy, "#ebe8e1", []);
+    curve(dna.curves?.drive, C.lime, [4, 3]);
+    curve(dna.curves?.energy, C.cheviot, []);
 
     // kick lane
     const yK = yC + H.curves + H.gap;
@@ -141,7 +142,7 @@ export default function Timeline({ dna, time, onSeek, voice, hotCues }: { dna: T
     kick.forEach((k, i) => {
       const x0 = X(bars[i]);
       const x1 = i + 1 < bars.length ? X(bars[i + 1]) : X(duration);
-      g.fillStyle = `rgba(235,232,225,${0.08 + 0.72 * k})`;
+      g.fillStyle = `rgba(246,242,232,${0.08 + 0.72 * k})`;
       g.fillRect(x0, yK, Math.max(1, x1 - x0 - 0.5), H.kick);
     });
 
@@ -150,7 +151,7 @@ export default function Timeline({ dna, time, onSeek, voice, hotCues }: { dna: T
     if (voice) {
       voice.values.forEach((v, i) => {
         if (v < 0.5) return;
-        g.fillStyle = `rgba(197,138,249,${0.25 + 0.6 * v})`;
+        g.fillStyle = `rgba(185,166,255,${0.25 + 0.6 * v})`;
         g.fillRect(X(i * voice.hop_s), yV, Math.max(1, X(voice.hop_s) - 0.5), H.voice);
       });
     }
@@ -158,7 +159,7 @@ export default function Timeline({ dna, time, onSeek, voice, hotCues }: { dna: T
     // cues
     for (const cue of dna.cues) {
       const x = Math.round(X(cue.time)) + 0.5;
-      g.strokeStyle = cue.kind === "mix_in" ? "#8fd19a" : "#e8b84a";
+      g.strokeStyle = cue.kind === "mix_in" ? C.ok : C.warn;
       g.beginPath();
       g.moveTo(x, H.sections - 2);
       g.lineTo(x, yWave + H.wave);
@@ -189,7 +190,7 @@ export default function Timeline({ dna, time, onSeek, voice, hotCues }: { dna: T
       g.stroke();
       g.fillStyle = col;
       g.fillRect(x - 0.5, yWave + H.wave - 12, 11, 12);
-      g.fillStyle = "#0b0b0c";
+      g.fillStyle = C.midnight;
       g.fillText(h.pad, x + 2, yWave + H.wave - 3);
     }
   }, [dna, wave, w, duration, voice, hotCues]);
@@ -227,15 +228,15 @@ export default function Timeline({ dna, time, onSeek, voice, hotCues }: { dna: T
         )}
       </div>
       <div className="tl-legend mono">
-        <span><i style={{ background: "#c2532a" }} />low</span>
-        <span><i style={{ background: "#d9d3c6" }} />mid</span>
-        <span><i style={{ background: "#7f9cf5" }} />high</span>
+        <span><i style={{ background: WAVE.low }} />low</span>
+        <span><i style={{ background: WAVE.mid }} />mid</span>
+        <span><i style={{ background: WAVE.high }} />high</span>
         <span><i className="line" />energy</span>
         <span><i className="line dash" />drive</span>
-        <span><i style={{ background: "rgba(235,232,225,.8)" }} />kick per bar</span>
-        {voice && <span><i style={{ background: "rgba(197,138,249,.8)" }} />voice (model)</span>}
-        <span><i style={{ background: "#8fd19a" }} />mix in</span>
-        <span><i style={{ background: "#e8b84a" }} />mix out</span>
+        <span><i style={{ background: "rgba(246,242,232,.8)" }} />kick per bar</span>
+        {voice && <span><i style={{ background: "rgba(185,166,255,.8)" }} />voice (model)</span>}
+        <span><i style={{ background: C.ok }} />mix in</span>
+        <span><i style={{ background: C.warn }} />mix out</span>
         {hotCues && hotCues.length > 0 && <span><i style={{ background: "#28e214" }} />hot cues A–H</span>}
         <span className="faint">grid: 8-bar phrases from estimated downbeat · bar numbers every 32</span>
       </div>

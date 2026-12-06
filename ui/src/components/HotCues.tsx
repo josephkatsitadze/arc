@@ -2,6 +2,7 @@ import { RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { api, CueState, HotCue, Snap, TrackDNA } from "../api";
 import { fmtTime } from "../format";
 import { decode } from "./Timeline";
+import { C, WAVE } from "../theme";
 
 const STRIP_H = 96;
 const HALF_BEATS = 16; // the zoom strip shows 4 bars either side of the playhead
@@ -59,7 +60,7 @@ function ZoomStrip({ dna, st, audio, selected }: { dna: TrackDNA; st: CueState; 
         const pps = w / (2 * half);
         const X = (t: number) => w / 2 + (t - tc) * pps;
         const top = 14, wh = STRIP_H - top - 4, mid = top + wh / 2;
-        g.fillStyle = "#0e0e10";
+        g.fillStyle = C.canvas;
         g.fillRect(0, top, w, wh);
         // beat grid used for snapping
         const { beats, down } = st.grid;
@@ -69,7 +70,7 @@ function ZoomStrip({ dna, st, audio, selected }: { dna: TrackDNA; st: CueState; 
         for (let i = i0; i < beats.length && beats[i] <= tc + half; i++) {
           const x = Math.round(X(beats[i])) + 0.5;
           const isDown = down[i] === 1;
-          g.strokeStyle = isDown ? "rgba(255,255,255,0.32)" : "rgba(255,255,255,0.10)";
+          g.strokeStyle = isDown ? "rgba(192,214,234,0.34)" : "rgba(192,214,234,0.10)";
           g.beginPath();
           g.moveTo(x, top);
           g.lineTo(x, top + wh);
@@ -78,7 +79,7 @@ function ZoomStrip({ dna, st, audio, selected }: { dna: TrackDNA; st: CueState; 
         // waveform
         if (wave) {
           const n = wave.low.length;
-          const layers: [Uint8Array, string, number][] = [[wave.low, "#c2532a", 1.0], [wave.mid, "#d9d3c6", 0.72], [wave.high, "#7f9cf5", 0.48]];
+          const layers: [Uint8Array, string, number][] = [[wave.low, WAVE.low, 1.0], [wave.mid, WAVE.mid, 0.72], [wave.high, WAVE.high, 0.48]];
           for (const [arr, color, scale] of layers) {
             g.fillStyle = color;
             for (let px = 0; px < w; px++) {
@@ -119,7 +120,7 @@ function ZoomStrip({ dna, st, audio, selected }: { dna: TrackDNA; st: CueState; 
           g.lineWidth = 1;
           g.fillStyle = col;
           g.fillRect(x - 0.5, 0, 13, 13);
-          g.fillStyle = "#0b0b0c";
+          g.fillStyle = C.midnight;
           g.fillText(h.pad, x + 3, 10);
           if (h.name) {
             g.fillStyle = col;
@@ -127,7 +128,7 @@ function ZoomStrip({ dna, st, audio, selected }: { dna: TrackDNA; st: CueState; 
           }
         }
         // playhead in the centre
-        g.fillStyle = "#f4f1ea";
+        g.fillStyle = C.cheviot;
         g.fillRect(Math.round(w / 2) - 1, top - 2, 2, wh + 4);
         g.beginPath();
         g.moveTo(w / 2 - 5, top - 2);
@@ -301,7 +302,7 @@ export default function HotCues({ trackId, dna, audio, st, setSt }: {
       {err && <div className="err small">{err}</div>}
       {msg && <div className="faint small">{msg}</div>}
       <p className="faint small">
-        Saved in DJ Intelligence only; your music files are not touched. They go to Rekordbox through Export → Rekordbox XML.
+        Saved in DJ Intelligence only; your music files are not touched. They go to Rekordbox through Rekordbox &amp; USB → Rekordbox XML.
         Dashed grey lines are the cues Rekordbox already has{st.in_rekordbox ? "" : " (none: this track is not in the Rekordbox import)"}.
       </p>
     </section>

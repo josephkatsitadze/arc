@@ -5,6 +5,7 @@ import { TagChip, TagEditor } from "../components/UserControls";
 import { NowPlaying, PlayButton, PlayCell, player } from "../components/Player";
 import { AXES } from "./TrackDNA";
 import { QualityBadge } from "../components/Quality";
+import { C, CATEGORIES } from "../theme";
 
 export type Tab = "find" | "map" | "overlooked" | "duplicates";
 const VOCALS = ["instrumental", "vocal samples", "full vocals"];
@@ -185,8 +186,8 @@ export default function Explorer({ active = true, rev, onOpenDna, seed, onSeedUs
     <div className="page explorer">
       <div className="ex-top">
         <div>
-          <div className="eyebrow">Phase 4 · library intelligence</div>
           <h1 className="page-title tight">Explorer</h1>
+          <p className="page-sub">Find tracks by feel, see your library as a map, and clean up duplicates.</p>
         </div>
         <div className="tabs">
           {(["find", "map", "overlooked", "duplicates"] as Tab[]).map((t) => (
@@ -194,7 +195,7 @@ export default function Explorer({ active = true, rev, onOpenDna, seed, onSeedUs
           ))}
         </div>
         {facets && facets.with_models < facets.library && (
-          <div className="notice muted small">Mood, vocals, style and sound similarity need the model stage: {facets.with_models} of {facets.library} tracks done. Run it from the Dashboard.</div>
+          <div className="notice muted small">Mood, vocals, style and sound similarity need the model stage: {facets.with_models} of {facets.library} tracks done. Run it from the Overview page.</div>
         )}
       </div>
 
@@ -375,11 +376,11 @@ function Results({ rows, tags, sel, setSel, onOpenDna, onSimilar, showSim }: { r
 }
 
 const COLOR_BY: [string, string][] = [["energy", "energy"], ["drive", "drive"], ["style", "style"], ["vocal", "vocals"], ...AXES.map(([id, l]) => [`mood:${id}`, l.toLowerCase()] as [string, string])];
-const PALETTE = ["#ff5b1f", "#e8b84a", "#8fd19a", "#7f9cf5", "#c58af9", "#f28fb1", "#5fc9d6", "#b8b2a6", "#d17b4a", "#6aa36f"];
+const PALETTE = CATEGORIES;
 
 function ramp(v: number) {
   const t = Math.max(0, Math.min(1, (v - 1) / 9));
-  const a = [48, 56, 92], b = [255, 91, 31];
+  const a = [34, 84, 118], b = [221, 255, 85];   // low: deep blue, high: Isotonic Water lime
   return `rgb(${a.map((x, i) => Math.round(x + (b[i] - x) * t)).join(",")})`;
 }
 
@@ -406,7 +407,7 @@ function LibraryMap({ query, matches, onOpenDna, onSimilar }: { query: ExplorerQ
   useEffect(() => load(), []);
   useEffect(() => {
     if (!wrap.current) return;
-    const ro = new ResizeObserver(([e]) => setSize({ w: Math.floor(e.contentRect.width), h: Math.max(420, Math.floor(e.contentRect.height)) }));
+    const ro = new ResizeObserver(([e]) => e.contentRect.width > 0 && setSize({ w: Math.floor(e.contentRect.width), h: Math.max(420, Math.floor(e.contentRect.height)) }));
     ro.observe(wrap.current);
     return () => ro.disconnect();
   }, []);
@@ -417,10 +418,10 @@ function LibraryMap({ query, matches, onOpenDna, onSimilar }: { query: ExplorerQ
     return [...c.entries()].sort((a, b) => b[1] - a[1]).slice(0, 9).map(([s]) => s);
   }, [pts]);
   const color = useCallback((p: MapPoint) => {
-    if (colorBy === "style") { const i = styles.indexOf(p.style ?? ""); return i >= 0 ? PALETTE[i] : "#55524c"; }
-    if (colorBy === "vocal") return p.vocal === "full vocals" ? "#c58af9" : p.vocal === "vocal samples" ? "#7f9cf5" : "#55524c";
+    if (colorBy === "style") { const i = styles.indexOf(p.style ?? ""); return i >= 0 ? PALETTE[i] : "#3d6078"; }
+    if (colorBy === "vocal") return p.vocal === "full vocals" ? C.lime : p.vocal === "vocal samples" ? C.sky : "#3d6078";
     const v = colorBy.startsWith("mood:") ? p.moods[colorBy.slice(5)] : (p as unknown as Record<string, number | null>)[colorBy];
-    return v == null ? "#333" : ramp(v);
+    return v == null ? "#1a4c68" : ramp(v);
   }, [colorBy, styles]);
 
   const P = useCallback((p: MapPoint) => {

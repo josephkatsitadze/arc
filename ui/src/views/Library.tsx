@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { api, artworkUrl, TrackRow } from "../api";
-import { fmtBpm, fmtDate, fmtDuration, fmtRate, keyName } from "../format";
+import { fmtBpm, fmtDate, fmtShortDate, fmtDuration, fmtRate, keyName } from "../format";
 import Inspector from "../components/Inspector";
 import { QualityBadge } from "../components/Quality";
 
@@ -11,7 +11,6 @@ const COLS: { key: SortKey | null; label: string; title?: string; cls?: string }
   { key: null, label: "" },
   { key: "title", label: "Title" },
   { key: "artist", label: "Artist" },
-  { key: "album", label: "Release" },
   { key: "genre", label: "Genre" },
   { key: "bpm", label: "BPM", title: "Analysed BPM. Dimmed with ? = low confidence. Grey italic = file tag, not yet analysed.", cls: "num" },
   { key: "key", label: "Key", title: "Analysed key (Camelot). Dimmed with ? = low confidence. Grey italic = file tag, not yet analysed.", cls: "num" },
@@ -136,8 +135,8 @@ export default function Library({ rev, onScan, goDashboard, onOpenDna }: { rev: 
     return (
       <div className="page empty-state">
         <h1 className="page-title">Library</h1>
-        <p className="lede">No tracks yet. Add a music folder on the Dashboard and scan it. Files are only read, never modified.</p>
-        <button className="btn primary" onClick={goDashboard}>Go to Dashboard</button>
+        <p className="lede">No tracks yet. Add a music folder on the Overview page and scan it. Files are only read, never modified.</p>
+        <button className="btn primary" onClick={goDashboard}>Go to Overview</button>
       </div>
     );
   }
@@ -194,7 +193,6 @@ export default function Library({ rev, onScan, goDashboard, onOpenDna }: { rev: 
                       {r.scan_error ? <span className="flag err">unreadable</span> : null}
                     </div>
                     <div className="cell">{r.artist ?? <span className="faint">—</span>}</div>
-                    <div className="cell dim">{r.album}</div>
                     <div className="cell dim">{r.genre}</div>
                     <BpmCell r={r} />
                     <KeyCell r={r} />
@@ -203,14 +201,14 @@ export default function Library({ rev, onScan, goDashboard, onOpenDna }: { rev: 
                     <div className="cell num">{fmtDuration(r.duration)}</div>
                     <div className={"cell num" + ((r.bit_depth ?? 0) >= 24 ? " hires" : " dim")}>{fmtRate(r.sample_rate, r.bit_depth)}</div>
                     <div className="cell"><QualityBadge v={r.quality} conf={r.quality_confidence} /></div>
-                    <div className="cell num faint">{fmtDate(r.date_added)}</div>
+                    <div className="cell num faint" title={fmtDate(r.date_added)}>{fmtShortDate(r.date_added)}</div>
                   </div>
                 );
               })}
             </div>
           </div>
         </div>
-        <div className="legend">BPM · Key · Energy · Drive are analysed by this app. <span className="lowconf">dim?</span> = low confidence · <span className="mismatch">≠</span> = file tag disagrees · <span className="tagonly">grey italic</span> = file tag, not yet analysed · double-click a track for its DNA</div>
+        <div className="legend"><b>Double-click</b> a track to open its Track DNA · Hover a column name to see what it means · <span className="lowconf">dim?</span> low confidence · <span className="mismatch">≠</span> differs from the file tag · <span className="tagonly">grey italic</span> from the file tag, not analysed yet</div>
       </div>
       <Inspector trackId={selected} onChanged={() => setLocalRev((x) => x + 1)} onClose={() => setSelected(null)} onSelect={setSelected} onOpenDna={onOpenDna} />
     </div>

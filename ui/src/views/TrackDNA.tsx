@@ -5,6 +5,7 @@ import Timeline, { SECTION_COLORS } from "../components/Timeline";
 import HotCues from "../components/HotCues";
 import { QualityDetail } from "../components/Quality";
 import { Stars, TagEditor } from "../components/UserControls";
+import { C, rgba } from "../theme";
 
 export const AXES: [string, string][] = [
   ["darkness", "Darkness"], ["brightness", "Brightness"], ["melancholy", "Melancholy"], ["euphoria", "Euphoria"],
@@ -62,21 +63,21 @@ function Radar({ axes, onPick, picked }: { axes: { label: string; v: number | nu
   return (
     <svg width={320} height={240} className="radar">
       {[0.25, 0.5, 0.75, 1].map((r) => (
-        <polygon key={r} points={axes.map((_, i) => pt(i, R * r).join(",")).join(" ")} fill="none" stroke="#24242a" />
+        <polygon key={r} points={axes.map((_, i) => pt(i, R * r).join(",")).join(" ")} fill="none" stroke={C.grid} />
       ))}
       {axes.map((a, i) => {
         const [x, y] = pt(i, R);
         const [lx, ly] = pt(i, R + 16);
         return (
           <g key={a.label}>
-            <line x1={cx} y1={cy} x2={x} y2={y} stroke="#24242a" />
+            <line x1={cx} y1={cy} x2={x} y2={y} stroke={C.grid} />
             <text x={lx} y={ly} textAnchor={Math.abs(lx - cx) < 8 ? "middle" : lx > cx ? "start" : "end"} dominantBaseline="middle"
               className={(a.v == null ? "radar-l na" : "radar-l") + (onPick ? " clickable" : "") + (picked && picked === a.id ? " picked" : "")}
               onClick={() => a.id && onPick?.(a.id)}>{a.label}</text>
           </g>
         );
       })}
-      <polygon points={poly} fill="rgba(255,91,31,0.18)" stroke="#ff5b1f" strokeWidth={1.4} />
+      <polygon points={poly} fill={rgba(C.lime, 0.16)} stroke={C.lime} strokeWidth={1.4} />
     </svg>
   );
 }
@@ -101,9 +102,8 @@ function Picker({ onPick }: { onPick: (id: number) => void }) {
   }, [q]);
   return (
     <div className="page">
-      <div className="eyebrow">Phase 3</div>
       <h1 className="page-title">Track DNA</h1>
-      <p className="lede">Pick an analysed track, or open one from the Library inspector.</p>
+      <p className="page-sub">Pick a track to see its structure, energy, mix points and hot cues. You can also double-click any track in the Library.</p>
       <input className="picker-search" autoFocus placeholder="Search analysed tracks…" value={q} onChange={(e) => setQ(e.target.value)} />
       <div className="picker-list">
         {rows.map((r) => (
@@ -112,7 +112,7 @@ function Picker({ onPick }: { onPick: (id: number) => void }) {
             <span className="mono small dim">{r.bpm?.toFixed(1)} · {r.key} · E{r.energy?.toFixed(1)} D{r.drive?.toFixed(1)}</span>
           </button>
         ))}
-        {rows.length === 0 && <p className="faint">No analysed tracks match. Analysis runs from the Dashboard.</p>}
+        {rows.length === 0 && <p className="faint">No analysed tracks match. Analysis runs from the Overview page.</p>}
       </div>
     </div>
   );
@@ -143,7 +143,7 @@ function AxisDetail({ id, label, axis, override, onSave }: { id: string; label: 
           </table>
           <p className="faint small">{id === "hypnotic" ? "Mixes measured repetition with model tags. " : ""}Each input is ranked against your library; the axis is their weighted mean, ranked again to 1–10. Model estimates: correct them when they are wrong.</p>
         </>
-      ) : <p className="faint small">Needs the model stage (Dashboard → Analyse).</p>}
+      ) : <p className="faint small">Needs the model stage (Overview → Audio analysis).</p>}
     </div>
   );
 }
@@ -177,7 +177,7 @@ export default function TrackDNA({ trackId, onPick, onBack, backLabel = "Library
   const reloadDna = () => trackId != null && api.trackDna(trackId).then(setDna);
 
   if (trackId == null) return <Picker onPick={onPick} />;
-  if (err) return <div className="page"><h1 className="page-title">Track DNA</h1><div className="notice muted">{err}. Analysis runs from the Dashboard; new tracks are analysed automatically after each scan.</div><button className="btn" onClick={onBack}>← Back to {backLabel}</button></div>;
+  if (err) return <div className="page"><h1 className="page-title">Track DNA</h1><div className="notice muted">{err}. Analysis runs from the Overview page; new tracks are analysed automatically after each scan.</div><button className="btn" onClick={onBack}>← Back to {backLabel}</button></div>;
   if (!dna || !track) return <div className="page"><p className="faint">Loading…</p></div>;
 
   const a = dna.analysis;
@@ -319,7 +319,7 @@ export default function TrackDNA({ trackId, onPick, onBack, backLabel = "Library
           {profile === "mood" ? (
             <>
               <div className="radar-wrap"><Radar axes={moodRadar} onPick={setAxis} picked={axis} /></div>
-              {!mood && <p className="faint small">Not analysed yet: the model stage runs from the Dashboard. Nothing is shown until it has run.</p>}
+              {!mood && <p className="faint small">Not analysed yet: the model stage runs from the Overview page. Nothing is shown until it has run.</p>}
               {axis && <AxisDetail id={axis} label={AXES.find(([i]) => i === axis)![1]} axis={mood?.[axis]} override={ov[`mood:${axis}`]} onSave={save(`mood:${axis}`)} />}
               <p className="faint small">Click an axis name for its inputs. 1–10 is relative to your library.</p>
             </>

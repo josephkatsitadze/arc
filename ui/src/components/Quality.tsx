@@ -22,7 +22,7 @@ export function QualityDetail({ trackId, compact = false }: { trackId: number; c
   const [q, setQ] = useState<QualityInfo | null | undefined>(undefined);
   useEffect(() => { setQ(undefined); api.trackQuality(trackId).then((r) => setQ(r.quality)).catch(() => setQ(null)); }, [trackId]);
   if (q === undefined) return <span className="faint">…</span>;
-  if (q === null) return <span className="faint">not checked yet: runs with analysis (Dashboard)</span>;
+  if (q === null) return <span className="faint">not checked yet: runs with analysis (Overview)</span>;
   const d = VERDICT[q.verdict];
   return (
     <span className="qdetail">

@@ -10,18 +10,19 @@ import TrackDNA from "./views/TrackDNA";
 
 export type ViewId = "dashboard" | "library" | "dna" | "explorer" | "architect" | "transitions" | "export";
 
-const NAV: { id: ViewId; label: string; phase?: number }[] = [
-  { id: "dashboard", label: "Dashboard" },
-  { id: "library", label: "Library" },
-  { id: "dna", label: "Track DNA" },
-  { id: "explorer", label: "Explorer" },
-  { id: "architect", label: "Set Architect" },
-  { id: "transitions", label: "Transition Lab" },
-  { id: "export", label: "Export" },
+/** Sidebar, in the order you work: know your music, shape a set, take it to the booth. */
+const NAV: { id: ViewId; label: string; hint: string; group: string }[] = [
+  { id: "dashboard", label: "Overview", hint: "Health, lossless check, duplicates", group: "Your music" },
+  { id: "library", label: "Library", hint: "Every track, sortable", group: "Your music" },
+  { id: "dna", label: "Track DNA", hint: "One track in depth", group: "Your music" },
+  { id: "explorer", label: "Explorer", hint: "Find, map, crates, duplicates", group: "Build a set" },
+  { id: "architect", label: "Set Architect", hint: "Plan a set from a brief", group: "Build a set" },
+  { id: "transitions", label: "Transition Lab", hint: "Hear how two tracks mix", group: "Build a set" },
+  { id: "export", label: "Rekordbox & USB", hint: "Import, export, backups", group: "Take it out" },
 ];
 
 export default function App() {
-  const [view, setView] = useState<ViewId>("library");
+  const [view, setView] = useState<ViewId>("dashboard");
   const [exTab, setExTab] = useState<ExTab | null>(null);
   const clearExTab = useCallback(() => setExTab(null), []);
   const [engine, setEngine] = useState<"connecting" | "up" | "down">("connecting");
@@ -31,7 +32,7 @@ export default function App() {
   const [libraryRev, setLibraryRev] = useState(0); // bump to make views refetch
   const [dnaTrack, setDnaTrack] = useState<number | null>(null);
   const [similarSeed, setSimilarSeed] = useState<number | null>(null);
-  const [dnaFrom, setDnaFrom] = useState<ViewId>("library"); // where Track DNA was opened from, for Back
+  const [dnaFrom, setDnaFrom] = useState<ViewId>("dashboard"); // where Track DNA was opened from, for Back
   // Explorer and Set Architect stay mounted (hidden) once visited, so their state survives a trip to Track DNA
   const [opened, setOpened] = useState<Set<ViewId>>(new Set());
   useEffect(() => { if ((view === "explorer" || view === "architect" || view === "transitions") && !opened.has(view)) setOpened(new Set([...opened, view])); }, [view, opened]);
@@ -143,16 +144,18 @@ export default function App() {
           <span className="brand-mark" />
           <div>
             <div className="brand-name">DJ Intelligence</div>
-            <div className="brand-sub">engine {version} · local</div>
+            <div className="brand-sub">offline · engine {version}</div>
           </div>
         </div>
         <nav>
           {NAV.map((n, i) => (
-            <button key={n.id} className={"nav-item" + (view === n.id ? " active" : "") + (n.phase ? " planned" : "")} onClick={() => setView(n.id)}>
-              <span className="nav-num">{String(i + 1).padStart(2, "0")}</span>
-              <span>{n.label}</span>
-              {n.phase && <span className="nav-phase">P{n.phase}</span>}
-            </button>
+            <div key={n.id} className="nav-entry">
+              {(i === 0 || NAV[i - 1].group !== n.group) && <div className="nav-group">{n.group}</div>}
+              <button className={"nav-item" + (view === n.id ? " active" : "")} onClick={() => setView(n.id)} title={n.hint}>
+                <span className="nav-label">{n.label}</span>
+                <span className="nav-hint">{n.hint}</span>
+              </button>
+            </div>
           ))}
         </nav>
         <div className="sidebar-foot">
@@ -173,7 +176,7 @@ export default function App() {
               <div className="bar"><div style={{ width: `${scan.total ? (100 * scan.processed) / scan.total : 0}%` }} /></div>
             </div>
           ) : (
-            <div className="dim small">Offline · files read-only</div>
+            <div className="side-status"><span className="dot ok" /> Engine running · your files are never changed without asking</div>
           )}
         </div>
       </aside>

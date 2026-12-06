@@ -22,11 +22,10 @@ export default function Export({ active, onChanged }: { active: boolean; onChang
 
   return (
     <div className="page export">
-      <div className="eyebrow">Rekordbox · playlists · USB · backups</div>
-      <h1 className="page-title">Export</h1>
-      <p className="lede">
-        Rekordbox's own database is never written. Its library is read from a copy, and sets go back to Rekordbox as an XML
-        file that you import yourself. Exports never overwrite an existing file; the old one is renamed and kept.
+      <h1 className="page-title">Rekordbox &amp; USB</h1>
+      <p className="page-sub">
+        Bring in your Rekordbox playlists and cues, send sets back as an XML file you import yourself, and prepare USB sticks.
+        Rekordbox's own database is never written, and no export overwrites an existing file.
       </p>
       <RekordboxImport onChanged={() => { reload(); onChanged(); }} />
       <XmlExport sources={sources} dir={dir} onDone={reload} />

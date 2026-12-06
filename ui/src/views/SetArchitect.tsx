@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, Brief, Candidate, CurveName, DJSet, Facets, Finding, Pt, Recommendation, SetOptions, SetSummary, SetTrack, Slot, Stage } from "../api";
 import { NowPlaying, PlayCell } from "../components/Player";
+import { C } from "../theme";
 
-const CURVE_COLORS: Record<CurveName, string> = { energy: "#ebe8e1", drive: "#ff5b1f", intensity: "#c58af9", bpm: "#5fc9d6" };
+const CURVE_COLORS: Record<CurveName, string> = { energy: C.cheviot, drive: C.lime, intensity: "#b9a6ff", bpm: C.sky };
 const CURVE_LABELS: Record<CurveName, string> = { energy: "energy", drive: "drive", intensity: "emotional intensity", bpm: "BPM" };
 const KEY_OK = new Set(["same", "relative", "fifth"]);
 const fmtMin = (m: number) => `${Math.floor(m / 60)}:${String(Math.round(m % 60)).padStart(2, "0")}`;
@@ -76,8 +77,8 @@ export default function SetArchitect({ active = true, onOpenDna, onOpenTransitio
     <div className="page architect">
       <div className="ar-top">
         <div>
-          <div className="eyebrow">Phase 5 · set architect</div>
           <h1 className="page-title">Set Architect</h1>
+          <p className="page-sub">Describe the set, then fill it slot by slot. Every suggestion says why.</p>
         </div>
         <div className="ar-sets">
           <select value={set?.id ?? ""} onChange={(e) => api.getSet(Number(e.target.value)).then((s) => { setSet(s); setSlot(null); })} aria-label="Open set">
@@ -251,7 +252,8 @@ function useWidth<T extends HTMLElement>() {
   const [w, setW] = useState(900);
   useEffect(() => {
     if (!ref.current) return;
-    const ro = new ResizeObserver(([e]) => setW(e.contentRect.width));
+    // a hidden view (display: none) reports 0: keep the last real width instead of drawing negative bars
+    const ro = new ResizeObserver(([e]) => { if (e.contentRect.width > 0) setW(e.contentRect.width); });
     ro.observe(ref.current);
     return () => ro.disconnect();
   }, []);

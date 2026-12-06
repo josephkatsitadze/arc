@@ -129,7 +129,7 @@ export default function Inspector({ trackId, onChanged, onClose, onSelect, onOpe
             <button className="btn small" style={{ margin: "10px 0 6px" }} onClick={() => onOpenDna(t.id)}>Open Track DNA →</button>
           </>
         ) : (
-          <div className="notice muted">Not analysed yet. New tracks are analysed automatically after a scan, or start it from the Dashboard.</div>
+          <div className="notice muted">Not analysed yet. New tracks are analysed automatically after a scan, or start it from the Overview page.</div>
         )}
         <div className="kv">
           <div className="k">BPM <span className="src-tag">tag</span></div>

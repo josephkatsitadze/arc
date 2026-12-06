@@ -24,6 +24,14 @@ export const fmtRate = (sr: number | null, bd: number | null) => {
 };
 
 export const fmtDate = (iso: string | null | undefined) => (iso ? iso.slice(0, 10) : "—");
+/** Short date for narrow columns: "5 Dec" this year, "5 Dec 24" otherwise. */
+export const fmtShortDate = (iso: string | null | undefined) => {
+  if (!iso) return "—";
+  const d = new Date(iso.slice(0, 10) + "T00:00:00");
+  if (isNaN(d.getTime())) return iso.slice(0, 10);
+  const m = d.toLocaleString("en-GB", { month: "short" });
+  return d.getFullYear() === new Date().getFullYear() ? `${d.getDate()} ${m}` : `${d.getDate()} ${m} ${String(d.getFullYear()).slice(2)}`;
+};
 
 export const fmtBpm = (b: number | null) => (b == null ? "" : Number.isInteger(b) ? `${b}` : b.toFixed(1));
 

@@ -68,8 +68,8 @@ export default function Dashboard({ scan, analysis, onAnalyse, rev, onScan, onCh
 
   return (
     <div className="page dashboard">
-      <div className="eyebrow">Overview</div>
-      <h1 className="page-title">Dashboard</h1>
+      <h1 className="page-title">Overview</h1>
+      <p className="page-sub">Your library at a glance, and anything that needs your attention.</p>
 
       {stats && stats.tracks > 0 && (
         <div className="figures">
@@ -81,6 +81,9 @@ export default function Dashboard({ scan, analysis, onAnalyse, rev, onScan, onCh
           <Figure n={`${stats.errors}`} label="unreadable" warn={stats.errors > 0} />
         </div>
       )}
+
+      {stats && stats.tracks > 0 && <Attention stats={stats} quality={quality} dups={dups?.length ?? null} analysing={!!analysis?.busy}
+        onAnalyse={() => onAnalyse(false)} onDuplicates={onOpenDuplicates} />}
 
       <div className="grid2">
         <section className="panel">
@@ -181,7 +184,7 @@ export default function Dashboard({ scan, analysis, onAnalyse, rev, onScan, onCh
               ) : (
                 <>
                   <button className="btn primary" onClick={() => onAnalyse(false)} disabled={stats.analysed >= stats.tracks}>
-                    {stats.analysed ? `Analyse ${stats.tracks - stats.analysed} remaining` : "Analyse library"}
+                    {stats.analysed >= stats.tracks ? "All tracks analysed" : stats.analysed ? `Analyse ${stats.tracks - stats.analysed} new tracks` : "Analyse library"}
                   </button>
                   {stats.analysed > 0 && <button className="btn ghost small" onClick={() => confirm("Re-analyse every track? This takes several minutes.") && onAnalyse(true)}>Re-analyse all</button>}
                 </>
@@ -234,7 +237,7 @@ export default function Dashboard({ scan, analysis, onAnalyse, rev, onScan, onCh
       )}
 
       {quality && quality.checked > 0 && (
-        <section className="panel">
+        <section className="panel" id="dash-lossless">
           <div className="panel-head">
             <h2>Lossless check</h2>
             <span className="dim small">
@@ -251,7 +254,7 @@ export default function Dashboard({ scan, analysis, onAnalyse, rev, onScan, onCh
           {quality.flagged.length === 0 ? <p className="small ok-t">No problems found.</p> : (
             <div className="qlist">
               {quality.flagged.map((t) => (
-                <div key={t.id} className="qrow" onDoubleClick={() => onOpenDna?.(t.id)} title={t.note}>
+                <div key={t.id} className="qrow linkrow" onClick={() => onOpenDna?.(t.id)} title={t.note + " (click for Track DNA)"}>
                   <span><QualityBadge v={t.verdict} conf={t.confidence} /></span>
                   <span className="ell small"><span className="strong">{t.artist} – {t.title}</span> <span className="faint">{t.note}</span></span>
                   <span className="mono small dim">{t.format?.toUpperCase()} {t.sample_rate ? `${t.sample_rate / 1000}k` : ""}{t.bit_depth ? `/${t.bit_depth}` : ""}{t.cutoff_hz ? ` · ${(t.cutoff_hz / 1000).toFixed(1)} kHz` : ""}</span>
@@ -293,7 +296,7 @@ export default function Dashboard({ scan, analysis, onAnalyse, rev, onScan, onCh
 
       <div className="grid2">
         {errors.length > 0 && (
-          <section className="panel">
+          <section className="panel" id="dash-unreadable">
             <div className="panel-head"><h2>Unreadable files</h2></div>
             {errors.map((e) => (
               <div key={e.id} className="dup-row mono small"><span className="ellipsis">{e.path}</span><span className="err">{e.scan_error}</span></div>
@@ -318,6 +321,42 @@ export default function Dashboard({ scan, analysis, onAnalyse, rev, onScan, onCh
         )}
       </div>
     </div>
+  );
+}
+
+/** What needs the user's attention, each with the one action that deals with it. Calm when nothing does. */
+function Attention({ stats, quality, dups, analysing, onAnalyse, onDuplicates }: {
+  stats: Stats; quality: QualitySummary | null; dups: number | null; analysing: boolean; onAnalyse: () => void; onDuplicates?: () => void;
+}) {
+  const go = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const lossy = quality?.counts.lossy_source ?? 0;
+  const maybe = (quality?.counts.suspect ?? 0) + (quality?.counts.upsampled ?? 0) + (quality?.counts.padded ?? 0);
+  const todo = stats.tracks - stats.analysed;
+  const items: { tone: "bad" | "warn" | "info"; title: string; text: string; action?: string; run?: () => void }[] = [];
+  if (todo > 0 && !analysing) items.push({ tone: "info", title: `${todo} new ${todo === 1 ? "track" : "tracks"} not analysed`, text: "BPM, key, energy and mix points appear once they are analysed.", action: "Analyse now", run: onAnalyse });
+  if (lossy > 0 || maybe > 0) items.push({
+    tone: lossy ? "bad" : "warn", title: lossy ? `${lossy} ${lossy === 1 ? "file was" : "files were"} made from a lossy source` : `${maybe} files to double-check`,
+    text: [lossy ? "They look lossless but were converted from MP3/AAC." : "", maybe ? `${maybe} more ${maybe === 1 ? "is" : "are"} possibly lossy, upsampled or padded.` : ""].join(" ").trim(),
+    action: "See which", run: () => go("dash-lossless"),
+  });
+  if (dups) items.push({ tone: "warn", title: `${dups} groups of duplicate files`, text: "Pick which copies to keep. Extras go to the macOS Trash and can be restored.", action: "Review duplicates", run: onDuplicates });
+  if (stats.errors > 0) items.push({ tone: "bad", title: `${stats.errors} unreadable ${stats.errors === 1 ? "file" : "files"}`, text: "These couldn't be opened, so they're left out of everything else.", action: "Show", run: () => go("dash-unreadable") });
+  return (
+    <section className="attention">
+      <h2 className="att-title">{items.length ? "Needs your attention" : "All good"}</h2>
+      {items.length === 0 ? (
+        <p className="dim">Every track is analysed, readable and has no lossy traces or duplicates.</p>
+      ) : (
+        <div className="att-list">
+          {items.map((it) => (
+            <div key={it.title} className={"att " + it.tone}>
+              <div className="att-text"><b>{it.title}</b><span>{it.text}</span></div>
+              {it.action && it.run && <button className="btn small" onClick={it.run}>{it.action}</button>}
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }
 

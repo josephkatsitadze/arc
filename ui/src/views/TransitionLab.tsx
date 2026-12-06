@@ -5,6 +5,7 @@ import {
 import { PlayCell, player } from "../components/Player";
 import { SECTION_COLORS } from "../components/Timeline";
 import { fmtTime } from "../format";
+import { C, WAVE } from "../theme";
 
 /** Phase 6: how A mixes into B, why, and what it sounds like (a real render of both files). */
 
@@ -16,7 +17,7 @@ const DEFAULT_SETTINGS: PreviewSettings = {
 };
 const APPROACH_LABEL: Record<string, string> = { blend: "Blend + bass swap", eq: "EQ blend", cut: "Cut" };
 const OVERLAPS = [4, 8, 16, 32, 64];
-const BAND_COLORS = { low: "#ff5b1f", mid: "#d9a441", high: "#8fb4ff" };
+const BAND_COLORS = { low: WAVE.low, mid: C.cheviot, high: C.lime };
 
 function decode(b64: string): Uint8Array {
   const bin = atob(b64);
@@ -125,8 +126,8 @@ export default function TransitionLab({ active, onOpenDna, request }: { active: 
     <div className="page lab">
       <div className="ar-top">
         <div>
-          <div className="eyebrow">Phase 6 · transition lab</div>
           <h1 className="page-title">Transition Lab</h1>
+          <p className="page-sub">Pick a pair of tracks to see how they mix, why, and hear a real render of the blend.</p>
         </div>
         {err && <div className="notice err small">{err}</div>}
       </div>
@@ -144,7 +145,7 @@ export default function TransitionLab({ active, onOpenDna, request }: { active: 
           )}
         </aside>
         <div className="lab-main">
-          {!pair && <div className="empty-hint dim">{mode === "set" ? "Pick a transition from the set." : "Choose track A, then track B."}</div>}
+          {!pair && <div className="empty-hint dim">{mode === "set" ? "Pick a transition on the left. Each is scored out of 100; the weakest is marked, so start there." : "Choose track A, then track B."}</div>}
           {pair && busy && !tr && <div className="dim small">Scoring the transition…</div>}
           {tr && (
             <>
@@ -257,7 +258,7 @@ function TrackChip({ t, side, onOpenDna }: { t: TTrack; side: string; onOpenDna:
   return (
     <div className="tchip">
       <PlayCell t={t} />
-      <div className="tchip-t" onDoubleClick={() => onOpenDna(t.id)} title="Double-click for Track DNA">
+      <div className="tchip-t linkish" onClick={() => onOpenDna(t.id)} title="Open Track DNA">
         <span className="faint small">{side}</span>
         <span className="ellip strong">{t.title}</span>
         <span className="ellip dim small">{t.artist}</span>
@@ -312,9 +313,9 @@ function DeckOverview({ d, wave, from, len, label, onPick, kickFirst, kickLast }
       let lo = 0, mi = 0, hi = 0;
       for (let i = i0; i < i1 && i < n; i++) { lo = Math.max(lo, wave.low[i]); mi = Math.max(mi, wave.mid[i]); hi = Math.max(hi, wave.high[i]); }
       const s = (v: number) => (v / 255) * (H / 2 - 2);
-      g.fillStyle = "#5a5a63"; g.fillRect(x, H / 2 - s(Math.max(lo, mi, hi)), 1, 2 * s(Math.max(lo, mi, hi)));
-      g.fillStyle = "#8a8a94"; g.fillRect(x, H / 2 - s(mi) * 0.8, 1, 2 * s(mi) * 0.8);
-      g.fillStyle = "#c8c8cf"; g.fillRect(x, H / 2 - s(lo) * 0.55, 1, 2 * s(lo) * 0.55);
+      g.fillStyle = "#2f6584"; g.fillRect(x, H / 2 - s(Math.max(lo, mi, hi)), 1, 2 * s(Math.max(lo, mi, hi)));
+      g.fillStyle = "#7fa6c2"; g.fillRect(x, H / 2 - s(mi) * 0.8, 1, 2 * s(mi) * 0.8);
+      g.fillStyle = C.sky; g.fillRect(x, H / 2 - s(lo) * 0.55, 1, 2 * s(lo) * 0.55);
     }
   }, [wave, w]);
   const X = (t: number) => (t / dur) * w;
@@ -567,7 +568,7 @@ function MixView({ r, dna, time, onSeek }: { r: PreviewRender; dna: { a: TrackDN
           const gv = gain(auto[b], t);
           const hgt = (v / 255) * half * (b === "low" ? 0.6 : b === "mid" ? 0.8 : 1);
           g.globalAlpha = 0.25 + 0.75 * gv;
-          g.fillStyle = gv < 0.02 ? "#2a2a30" : BAND_COLORS[b];
+          g.fillStyle = gv < 0.02 ? "#0f3d57" : BAND_COLORS[b];
           g.fillRect(x, mid - hgt, 1, Math.max(1, 2 * hgt));
         }
       }
@@ -586,7 +587,7 @@ function MixView({ r, dna, time, onSeek }: { r: PreviewRender; dna: { a: TrackDN
     <div className="mixview" ref={wrap} onClick={(e) => { const rc = (e.currentTarget as HTMLElement).getBoundingClientRect(); onSeek(((e.clientX - rc.left) / rc.width) * r.duration); }}>
       <canvas ref={cv} style={{ width: w, height: H }} />
       <svg width={w} height={H} className="mix-ov">
-        <rect x={X(r.overlap[0])} width={X(r.overlap[1]) - X(r.overlap[0])} y={0} height={H} className="ovl" />
+        <rect x={X(r.overlap[0])} width={Math.max(0, X(r.overlap[1]) - X(r.overlap[0]))} y={0} height={H} className="ovl" />
         {bars.map((t, k) => <line key={k} x1={X(t)} x2={X(t)} y1={TOP - 4} y2={H} className={"barl" + ((k - r.pre_bars) % 4 === 0 ? " phrase" : "")} />)}
         {bars.filter((_, k) => (k - r.pre_bars) % 4 === 0).map((t) => {
           const k = Math.round(t / r.bar_s) - r.pre_bars;

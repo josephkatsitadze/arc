@@ -24,14 +24,15 @@ pdfmetrics.registerFont(TTFont("Arial-Bold", F + "Arial Bold.ttf"))
 pdfmetrics.registerFont(TTFont("Arial-Italic", F + "Arial Italic.ttf"))
 pdfmetrics.registerFontFamily("Arial", normal="Arial", bold="Arial-Bold", italic="Arial-Italic", boldItalic="Arial-Bold")
 
-ACCENT = colors.HexColor("#E2501A")
-INK = colors.HexColor("#1B1B1E")
-DIM = colors.HexColor("#5C5A55")
-RULE = colors.HexColor("#E3E0DA")
-SOFT = colors.HexColor("#F6F4F0")
+ACCENT = colors.HexColor("#11425D")   # Neptune's Wrath (readable on paper)
+LIME = colors.HexColor("#DDFF55")     # Isotonic Water (on the dark cover only)
+INK = colors.HexColor("#0A2230")
+DIM = colors.HexColor("#4C5E6B")
+RULE = colors.HexColor("#DCD7DF")
+SOFT = colors.HexColor("#F6F2E8")   # Cheviot
 WARN_BG = colors.HexColor("#FBF3E2")
 WARN = colors.HexColor("#A87410")
-DARK = colors.HexColor("#0E0E10")
+DARK = colors.HexColor("#002233")   # Midnight Dreams
 
 PAGE_W, PAGE_H = A4
 M = 20 * mm
@@ -127,17 +128,17 @@ class Rule(Flowable):
 def workflow():
     w = PAGE_W - 2 * M
     d = Drawing(w, 150)
-    labels = [("1", "Dashboard", "add folders, scan,\nanalyse"), ("2", "Library", "browse, search,\ncorrect tags"),
+    labels = [("1", "Overview", "add folders, scan,\nanalyse"), ("2", "Library", "browse, search,\ncorrect tags"),
               ("3", "Track DNA", "one track in depth,\ncorrect values"), ("4", "Explorer", "filter, similar,\ntags & crates"),
               ("5", "Set Architect", "brief, spine,\nplace tracks"), ("6", "Transition Lab", "score, mix points,\nhear the mix"),
-              ("7", "Export", "Rekordbox, M3U8,\nUSB, backups")]
+              ("7", "Rekordbox & USB", "Rekordbox, M3U8,\nUSB, backups")]
     n = 4
     bw, bh, gx = (w - (n - 1) * 10) / n, 52, 10
     for i, (num, name, sub) in enumerate(labels):
         row, col = divmod(i, n)
         x = col * (bw + gx) + (row * (bw + gx) / 2)
         y = 150 - 8 - bh - row * (bh + 26)
-        d.add(Rect(x, y, bw, bh, rx=4, ry=4, fillColor=SOFT if i not in (0, 6) else colors.HexColor("#FDEDE5"),
+        d.add(Rect(x, y, bw, bh, rx=4, ry=4, fillColor=SOFT if i not in (0, 6) else colors.HexColor("#C0D6EA"),
                    strokeColor=ACCENT if i in (0, 6) else RULE, strokeWidth=1))
         d.add(String(x + 8, y + bh - 15, num, fontName="Arial-Bold", fontSize=10, fillColor=ACCENT))
         d.add(String(x + 20, y + bh - 15, name, fontName="Arial-Bold", fontSize=10, fillColor=INK))
@@ -164,25 +165,24 @@ def cover(c, doc):
     c.saveState()
     c.setFillColor(DARK)
     c.rect(0, 0, PAGE_W, PAGE_H, fill=1, stroke=0)
-    c.setFillColor(ACCENT)
-    c.circle(M + 7, PAGE_H - 52 * mm, 7, fill=0, stroke=1) if False else None
-    c.setStrokeColor(ACCENT)
+    c.setFillColor(LIME)
+    c.setStrokeColor(LIME)
     c.setLineWidth(2)
     c.circle(M + 6, PAGE_H - 40 * mm, 6, fill=0, stroke=1)
     c.circle(M + 6, PAGE_H - 40 * mm, 2, fill=1, stroke=0)
-    c.setFillColor(colors.HexColor("#EBE8E1"))
+    c.setFillColor(colors.HexColor("#F6F2E8"))
     c.setFont("Arial-Bold", 11)
     c.drawString(M + 18, PAGE_H - 40 * mm - 4, "DJ Intelligence")
     c.setFont("Arial-Bold", 38)
     c.drawString(M, PAGE_H - 105 * mm, "How the app works")
     c.setFont("Arial", 16)
-    c.setFillColor(colors.HexColor("#9B978E"))
+    c.setFillColor(colors.HexColor("#C0D6EA"))
     c.drawString(M, PAGE_H - 117 * mm, "A step-by-step guide, from your music folders to Rekordbox")
-    c.setStrokeColor(ACCENT)
+    c.setStrokeColor(LIME)
     c.setLineWidth(2)
     c.line(M, PAGE_H - 127 * mm, M + 28 * mm, PAGE_H - 127 * mm)
     c.setFont("Arial", 9.5)
-    c.setFillColor(colors.HexColor("#5E5B55"))
+    c.setFillColor(colors.HexColor("#8FA6B8"))
     y = 38 * mm
     for line in ["Local and offline · macOS on Apple Silicon", "Engine 0.4.0 · December 2026 · covers Phases 2–6 and 8",
                  "Music files are only moved (to the Trash) when you remove a duplicate yourself."]:
@@ -216,13 +216,13 @@ story = [NextPageTemplate("page"), PageBreak()]
 story += [P("CONTENTS", "eyebrow"), P("What's in this guide", "h1"), Rule(), Spacer(1, 6)]
 toc = [("", "The app in one page", "what it does, the seven screens, the rules it keeps"),
        ("", "Install and start", "first-time setup, starting the app, where your data lives"),
-       ("1", "Dashboard", "add music folders, scan, analyse, check library health"),
+       ("1", "Overview", "add music folders, scan, analyse, check library health"),
        ("2", "Library", "browse, search and correct tags"),
        ("3", "Track DNA", "everything measured about one track, and how to correct it"),
        ("4", "Explorer", "filters, similar tracks, the map, overlooked tracks, tags and crates"),
        ("5", "Set Architect", "a brief, a spine of target curves, explained recommendations"),
        ("6", "Transition Lab", "every transition scored, mix points, a rendered audio preview"),
-       ("7", "Export", "Rekordbox import, Rekordbox XML, M3U8, USB preparation, backups"),
+       ("7", "Rekordbox & USB", "Rekordbox import, Rekordbox XML, M3U8, USB preparation, backups"),
        ("", "Your data and safety", "what is never changed, backups and recovery"),
        ("", "Limits to know about", "what isn't measured perfectly or isn't confirmed yet"),
        ("", "Reference", "command line, glossary")]
@@ -295,19 +295,23 @@ story += [PageBreak(), P("GETTING STARTED", "eyebrow"), P("Install and start", "
                  ["Log", "~/Library/Logs/DJ Intelligence/engine.log"]], [70 * mm, W - 70 * mm])]
 
 # ----------------------------------------------------------------- 1 dashboard ---
-story += chapter(1, "DASHBOARD", "Add your music and analyse it",
-                 "The Dashboard is where your library comes in. You add folders once; after that, a rescan picks up new, "
+story += chapter(1, "OVERVIEW", "Add your music and analyse it",
+                 "The Overview page is where your library comes in. You add folders once; after that, a rescan picks up new, "
                  "changed, moved and missing files, and the analysis only processes what's new.")
 story += [P("Add folders and scan", "h2"),
-          steps(["Open <b>Dashboard</b> in the sidebar.",
+          steps(["Open <b>Overview</b> in the sidebar (the app starts there).",
                  "Under <b>Library folders</b>, click <b>Add folder…</b> and choose a folder that holds music "
                  "(for example <i>~/Music/DJ Library</i>). Sub-folders are included. Add as many folders as you like.",
                  "Click <b>Scan all</b>. The sidebar shows progress. The scan reads tags, technical details (format, "
                  "sample rate, bit depth) and artwork from FLAC, WAV, AIFF, MP3, M4A/AAC/ALAC, OGG, Opus and WMA.",
                  "Later, <b>Rescan</b> a single folder or scan all again. Unchanged files are skipped, so a rescan of "
                  "1,000 tracks takes about a second. A moved or renamed file is recognised and keeps all its analysis."]),
+          P("Needs your attention", "h2"),
+          P("At the top of the Overview, a short list shows anything that needs you: new tracks not analysed yet, files made "
+            "from a lossy source, duplicate files and unreadable files. Each item has one button that takes you straight to "
+            "the fix. When nothing needs you, it says <i>All good</i>."),
           P("Analyse", "h2"),
-          steps(["Under <b>Audio analysis</b>, click <b>Analyse library</b> (later: <b>Analyse N remaining</b>). It runs in the background on 10 of the M2 Max's cores; "
+          steps(["Under <b>Audio analysis</b>, click <b>Analyse library</b> (later: <b>Analyse N new tracks</b>, or <b>All tracks analysed</b> when there is nothing to do). It runs in the background on 10 of the M2 Max's cores; "
                  "the sidebar shows tracks done and the time left. The app stays usable while it runs.",
                  "Stage one (signal analysis) measures BPM and beat grid, key, loudness, the 3-band waveform, energy "
                  "and drive per bar, groove, and the song structure. Stage two (the models) adds mood, vocals, style "
@@ -416,7 +420,7 @@ story += [P("Find: filters", "h2"),
                     "<b>Duplicates</b>: every group of copies of the same recording, and below them, <i>versions</i> "
                     "(different mixes or edits) for reference only."]),
           P("Remove duplicates", "h2"),
-          steps(["Open <b>Explorer › Duplicates</b> (or <i>Review and move extra copies</i> on the Dashboard). Each group shows "
+          steps(["Open <b>Explorer › Duplicates</b> (or <i>Review and move extra copies</i> on the Overview page). Each group shows "
                  "every copy with its format, lossless check, size, and whether it is in Rekordbox (<b>RB</b>), your sets, "
                  "crates or has hot cues. <i>suggested keep</i> marks the best copy: real lossless, then higher resolution, "
                  "then the one you already use.",
@@ -507,7 +511,7 @@ story += [P("Choose a pair", "h2"),
             "grids and says so. The <b>nudge</b> control moves B earlier or later by hand: your ears have the final word.")]
 
 # ----------------------------------------------------------------- 7 export ---
-story += chapter(7, "EXPORT", "Take the set to Rekordbox and the decks", "Bring in your Rekordbox library, send sets "
+story += chapter(7, "REKORDBOX & USB", "Take the set to Rekordbox and the decks", "Bring in your Rekordbox library, send sets "
                  "back as playlists with cue points, prepare a USB drive and manage backups. Rekordbox's own database is "
                  "never written.")
 story += [P("A. Import your Rekordbox library (read-only)", "h2"),
@@ -571,7 +575,7 @@ story += [PageBreak(), P("YOUR DATA", "eyebrow"), P("Your data and safety", "h1"
                  ["The app's database", "Backed up once a day, before every update of its structure, before each "
                   "Rekordbox import and before removing a folder, plus whenever you ask. The newest 20 are kept."],
                  ["Damage", "Checked every time the engine starts. A damaged database is set aside (never deleted) and "
-                  "the newest good backup is restored automatically; the Export screen tells you what happened."],
+                  "the newest good backup is restored automatically; the Rekordbox &amp; USB screen tells you what happened."],
                  ["Interruptions", "A scan or analysis that stops (quit, crash, power) continues where it left off."],
                  ["Network", "The engine only listens on your own Mac. Nothing is uploaded."]], [34 * mm, W - 34 * mm]),
           P("Speed on this Mac (M2 Max, 1,045 tracks)", "h2"),

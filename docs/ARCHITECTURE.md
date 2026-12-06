@@ -311,6 +311,7 @@ Two heads were dropped after testing:
 * **Files**: written atomically (temp file + rename); an existing target is renamed `<name>.backup-<time>.<ext>`; paths inside `~/Library/Pioneer` are refused; only `.xml`/`.m3u8`/`.m3u` names are accepted.
 * **USB**: `/Volumes` entries other than the Mac's internal disks, with `diskutil info` file system and free space. The device profile is deliberately conservative and labelled unverified for the XDJ-AZ. Copying runs in a background thread with progress, never overwrites a different file, and writes a relative M3U8.
 * **Recovery** (`db.py`): `quick_check` at start; on failure the damaged files are renamed `library.damaged-<time>.db*`, the newest backup that passes `quick_check` is copied in with SQLite's backup API, and `/health` reports what happened. `restore()` checks the chosen backup, backs up the current database, copies, then runs pending migrations. A daily backup is taken at start if the newest is over 24 h old.
+- **UI theme** (December 2026): palette Midnight Dreams #002233, Neptune's Wrath #11425D, Cheviot #F6F2E8, Grape Mist #C5C0C9, Pacific Panorama #C0D6EA, Isotonic Water #DDFF55 (accent). CSS variables in `ui/src/styles.css`; canvas and SVG colours in `ui/src/theme.ts`. The sidebar is grouped by workflow (Your music · Build a set · Take it out) with a one-line hint per screen; the app opens on Overview.
 
 ## 6. Application structure
 
@@ -354,13 +355,13 @@ dj-intelligence/
 
 ### UI navigation
 
-1. **Dashboard**: folders, scan progress, library health (formats, sample rates, errors, duplicates, analysis coverage)
+1. **Overview** (file: Dashboard.tsx): "Needs your attention", folders, scan progress, library health (formats, sample rates, errors, duplicates, analysis coverage)
 2. **Library**: dense, virtualised track table; search, sort, filter; detail inspector with editable metadata
 3. **Track DNA**: per-track profile, waveform, structure, radar ✅
 4. **Explorer**: multi-axis filters, similarity, library map, overlooked tracks, near-duplicates ✅
 5. **Set Architect**: brief, spine canvas, curves, slot recommendations, peak/valley analysis ✅
 6. **Transition Lab**: pair scoring with explanations, mix points, rendered two-deck audio preview ✅
-7. **Export**: Rekordbox import, Rekordbox XML, M3U8, USB preparation, backups ✅
+7. **Rekordbox & USB** (file: Export.tsx): Rekordbox import, Rekordbox XML, M3U8, USB preparation, backups ✅
 
 
 ---
