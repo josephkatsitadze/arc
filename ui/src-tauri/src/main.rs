@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    dj_intelligence_lib::run()
+    arc_lib::run()
 }

@@ -1,11 +1,11 @@
 [package]
-name = "dj-intelligence"
+name = "arc"
 version = "0.2.0"
-description = "DJ Intelligence: music library analysis and set architecture"
+description = "ARC: music library analysis and set architecture"
 edition = "2021"
 
 [lib]
-name = "dj_intelligence_lib"
+name = "arc_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

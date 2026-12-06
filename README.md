@@ -39,12 +39,12 @@ Everything below is already installed on this Mac; listed for reinstalling.
 ## First-time setup
 
 ```bash
-cd dj-intelligence/engine && uv sync --all-extras   # Python 3.12 venv, engine and analysis deps
+cd arc/engine && uv sync --all-extras   # Python 3.12 venv, engine and analysis deps
 uv run python -m djint models download              # once: the pretrained models (~34 MB)
 cd ../ui && npm install                             # UI + Tauri CLI
 ```
 
-`models download` fetches the Essentia models from essentia.upf.edu (one-time, about 34 MB) into `~/Library/Application Support/DJ Intelligence/models/`. Each file is checked against a pinned SHA-256 before it is installed. Only the model files are requested; nothing about your library is sent. After that everything runs offline.
+`models download` fetches the Essentia models from essentia.upf.edu (one-time, about 34 MB) into `~/Library/Application Support/ARC DJ/models/`. Each file is checked against a pinned SHA-256 before it is installed. Only the model files are requested; nothing about your library is sent. After that everything runs offline.
 
 Without the models, BPM, key, loudness, structure, energy and drive still work. Mood, vocals, style and sound similarity need the models.
 
@@ -53,13 +53,13 @@ Without the models, BPM, key, loudness, structure, energy and drive still work. 
 Desktop app (development, hot reload):
 
 ```bash
-cd dj-intelligence/ui && npx tauri dev
+cd arc/ui && npx tauri dev
 ```
 
 Build a standalone `.app`:
 
 ```bash
-cd dj-intelligence/ui && npx tauri build
+cd arc/ui && npx tauri build
 open "src-tauri/target/release/bundle/macos/ARC.app"
 ```
 
@@ -68,14 +68,14 @@ The app starts the engine itself from `engine/.venv`, and stops it when you quit
 Browser-only development (no Rust needed):
 
 ```bash
-cd dj-intelligence/engine && uv run python -m djint serve     # terminal 1
-cd dj-intelligence/ui && npm run dev                          # terminal 2, then open http://localhost:5173
+cd arc/engine && uv run python -m djint serve     # terminal 1
+cd arc/ui && npm run dev                          # terminal 2, then open http://localhost:5173
 ```
 
 ### Command line
 
 ```bash
-cd dj-intelligence/engine
+cd arc/engine
 uv run python -m djint add "/Users/you/Music/DJ Library"
 uv run python -m djint scan
 uv run python -m djint analyse            # both stages; incremental and resumable (--limit N, --force)
@@ -92,16 +92,16 @@ uv run pytest -q
 
 | | |
 |---|---|
-| Database | `~/Library/Application Support/DJ Intelligence/library.db` |
-| Artwork cache | `~/Library/Application Support/DJ Intelligence/artwork/` |
-| Backups | `~/Library/Application Support/DJ Intelligence/backups/` (daily, before every migration, Rekordbox import and folder removal, and on demand; newest 20 kept) |
-| Rekordbox snapshots | `~/Library/Application Support/DJ Intelligence/rekordbox/` (the copies of `master.db` that imports read; newest 3 kept) |
+| Database | `~/Library/Application Support/ARC DJ/library.db` |
+| Artwork cache | `~/Library/Application Support/ARC DJ/artwork/` |
+| Backups | `~/Library/Application Support/ARC DJ/backups/` (daily, before every migration, Rekordbox import and folder removal, and on demand; newest 20 kept) |
+| Rekordbox snapshots | `~/Library/Application Support/ARC DJ/rekordbox/` (the copies of `master.db` that imports read; newest 3 kept) |
 | Exports | `~/Music/ARC Exports/` by default (you choose the file) |
-| Analysis features | `~/Library/Application Support/DJ Intelligence/features/<id>.npz`, `<id>.ml.npz` |
-| Models | `~/Library/Application Support/DJ Intelligence/models/` (override with `DJINT_MODELS`) |
-| Logs | `~/Library/Logs/DJ Intelligence/engine.log` |
+| Analysis features | `~/Library/Application Support/ARC DJ/features/<id>.npz`, `<id>.ml.npz` |
+| Models | `~/Library/Application Support/ARC DJ/models/` (override with `DJINT_MODELS`) |
+| Logs | `~/Library/Logs/ARC DJ/engine.log` |
 
-These folders keep the name *DJ Intelligence* from before the app was renamed ARC, so an existing library, its analysis and backups carry over unchanged.
+The app used to be called DJ Intelligence. On its first start, ARC moves an existing `DJ Intelligence` data folder and log folder to these places (named *ARC DJ*, because macOS treats *ARC* and the Arc browser's *Arc* folder as the same name) in one step, with everything in them; if that cannot be done, it keeps using the old folder, so nothing is ever split or lost.
 
 Set `DJINT_HOME=/some/folder` to use a separate database, for example for testing.
 

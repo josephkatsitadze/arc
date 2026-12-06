@@ -19,3 +19,5 @@ def setup(level: int = logging.INFO) -> None:
     root.addHandler(fh)
     root.addHandler(sh)
     root.setLevel(level)
+    for m in config.MOVED:   # the folder move from the app's old name, if it happened at this start
+        logging.getLogger("djint").info("data folder: %s", m)

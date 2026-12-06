@@ -9,9 +9,39 @@ HOST = "127.0.0.1"
 PORT = int(os.environ.get("DJINT_PORT", "47815"))
 
 _home = os.environ.get("DJINT_HOME")
-# Data stays in the "DJ Intelligence" folder from before the app was renamed ARC, so existing libraries are kept.
-DATA_DIR = Path(_home) if _home else Path.home() / "Library" / "Application Support" / "DJ Intelligence"
-LOG_DIR = Path(_home) / "logs" if _home else Path.home() / "Library" / "Logs" / "DJ Intelligence"
+LEGACY_NAME = "DJ Intelligence"   # the app's name before it became ARC
+# Not just "ARC": macOS folder names ignore case, and ~/Library/Application Support/Arc belongs to the Arc browser.
+FOLDER_NAME = "ARC DJ"
+MOVED: list[str] = []             # what move_legacy() did at start-up, for the log
+
+
+def move_legacy(new: Path, old: Path) -> Path:
+    """Move a folder from the old app name to ARC's, keeping everything in it.
+
+    One rename on the same disk: it either happens completely or not at all. If ARC's folder already
+    exists, or the rename fails, nothing is moved or merged and the folder that holds the data is used,
+    so a library is never split or lost."""
+    if new.exists() or not old.exists():
+        return new
+    try:
+        old.rename(new)
+        MOVED.append(f"{old} -> {new}")
+        return new
+    except OSError as e:
+        MOVED.append(f"kept {old}: could not rename ({e})")
+        return old
+
+
+_lib = Path.home() / "Library"
+if _home:
+    # a separate data folder (tests, experiments): never move or touch the real one
+    DATA_DIR, LOG_DIR = Path(_home), Path(_home) / "logs"
+    _arc, _old = _lib / "Application Support" / FOLDER_NAME, _lib / "Application Support" / LEGACY_NAME
+    APP_SUPPORT = _arc if _arc.exists() or not _old.exists() else _old
+else:
+    DATA_DIR = move_legacy(_lib / "Application Support" / FOLDER_NAME, _lib / "Application Support" / LEGACY_NAME)
+    LOG_DIR = move_legacy(_lib / "Logs" / FOLDER_NAME, _lib / "Logs" / LEGACY_NAME)
+    APP_SUPPORT = DATA_DIR
 
 DB_PATH = DATA_DIR / "library.db"
 ARTWORK_DIR = DATA_DIR / "artwork"

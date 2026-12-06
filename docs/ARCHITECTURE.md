@@ -71,11 +71,11 @@ Why Python runs as a local HTTP service instead of embedded in Rust: it keeps th
 
 | What | Where |
 |---|---|
-| Database | `~/Library/Application Support/DJ Intelligence/library.db` |
-| Artwork cache | `~/Library/Application Support/DJ Intelligence/artwork/` (deduplicated by content hash) |
-| Feature cache (Phase 3) | `~/Library/Application Support/DJ Intelligence/features/<track-id>.npz` |
-| DB backups | `~/Library/Application Support/DJ Intelligence/backups/` (taken before every migration and on demand; last 20 kept) |
-| Logs | `~/Library/Logs/DJ Intelligence/engine.log` (rotating) |
+| Database | `~/Library/Application Support/ARC DJ/library.db` |
+| Artwork cache | `~/Library/Application Support/ARC DJ/artwork/` (deduplicated by content hash) |
+| Feature cache (Phase 3) | `~/Library/Application Support/ARC DJ/features/<track-id>.npz` |
+| DB backups | `~/Library/Application Support/ARC DJ/backups/` (taken before every migration and on demand; last 20 kept) |
+| Logs | `~/Library/Logs/ARC DJ/engine.log` (rotating) |
 
 Override with `DJINT_HOME=/some/path` for testing.
 
@@ -313,7 +313,7 @@ Two heads were dropped after testing:
 ## 6. Application structure
 
 ```
-dj-intelligence/
+arc/
   docs/ARCHITECTURE.md        ← this file
   engine/                     ← Python analysis service (uv project, Python 3.12)
     djint/

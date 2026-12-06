@@ -187,3 +187,18 @@ def daily_backup() -> Path | None:
     if datetime.now().timestamp() - newest < 24 * 3600:
         return None
     return backup("daily")
+
+
+def repoint_moved_paths(path: Path | None = None) -> int:
+    """After the data folder moved from the old app name to ARC (config.move_legacy), point the
+    Rekordbox import history at the snapshots' new place. Only that history stores full paths."""
+    moves = [m.split(" -> ") for m in config.MOVED if " -> " in m]
+    if not moves:
+        return 0
+    n = 0
+    with session(path) as c:
+        for old, new in moves:
+            n += c.execute("UPDATE rb_imports SET snapshot_path = ? || substr(snapshot_path, ?) WHERE snapshot_path LIKE ? || '/%'",
+                           (new, len(old) + 1, old)).rowcount
+        c.commit()
+    return n

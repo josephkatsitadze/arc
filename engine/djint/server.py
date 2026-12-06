@@ -25,6 +25,7 @@ async def lifespan(_: FastAPI):
     config.ensure_dirs()
     db.recover_if_damaged()
     applied = db.migrate()
+    db.repoint_moved_paths()
     db.daily_backup()
     if applied:
         log.info("migrations applied: %s", applied)

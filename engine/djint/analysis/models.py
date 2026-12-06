@@ -12,9 +12,11 @@ import os
 import urllib.request
 from pathlib import Path
 
+from .. import config
+
 BASE = "https://essentia.upf.edu/models/"
 MODEL_DIR = Path(os.environ.get("DJINT_MODELS") or
-                 Path.home() / "Library" / "Application Support" / "DJ Intelligence" / "models")
+                 config.APP_SUPPORT / "models")   # shared by every data folder: downloaded once
 
 # embedding extractors
 EFFNET = "feature-extractors/discogs-effnet/discogs-effnet-bs64-1"

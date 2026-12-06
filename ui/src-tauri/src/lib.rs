@@ -27,14 +27,14 @@ fn engine_dir() -> PathBuf {
 
 fn spawn_engine() -> Option<Child> {
     if engine_running() {
-        eprintln!("[dj-intelligence] engine already running on {ENGINE_ADDR}; reusing it");
+        eprintln!("[arc] engine already running on {ENGINE_ADDR}; reusing it");
         return None;
     }
     let dir = engine_dir();
     let python = dir.join(".venv/bin/python");
     if !python.exists() {
         eprintln!(
-            "[dj-intelligence] engine venv missing at {}. Run `uv sync` in the engine folder.",
+            "[arc] engine venv missing at {}. Run `uv sync` in the engine folder.",
             python.display()
         );
         return None;
@@ -45,11 +45,11 @@ fn spawn_engine() -> Option<Child> {
         .env("DJINT_PARENT_PID", std::process::id().to_string())
         .spawn() {
         Ok(child) => {
-            eprintln!("[dj-intelligence] engine started (pid {})", child.id());
+            eprintln!("[arc] engine started (pid {})", child.id());
             Some(child)
         }
         Err(e) => {
-            eprintln!("[dj-intelligence] could not start engine: {e}");
+            eprintln!("[arc] could not start engine: {e}");
             None
         }
     }

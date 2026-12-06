@@ -1,6 +1,6 @@
 """Builds docs/ARC-User-Guide.pdf: how the app works, step by step.
 
-Rebuild after changing the app (from the dj-intelligence folder):
+Rebuild after changing the app (from the arc folder):
     uv run --no-project --with reportlab python docs/make_guide.py
 Uses the Arial fonts that ship with macOS and the ARC logo in ui/brand/.
 Build: uv run --no-project --with reportlab --with svglib python docs/make_guide.py
@@ -276,7 +276,7 @@ story += [PageBreak(), P("GETTING STARTED", "eyebrow"), P("Install and start", "
           P("Everything below is already installed on this Mac. This page is for reinstalling, or for when "
             "something needs restarting.", "lede"),
           P("First-time setup (once)", "h2"),
-          code(["cd dj-intelligence/engine && uv sync --all-extras   # engine + analysis",
+          code(["cd arc/engine && uv sync --all-extras   # engine + analysis",
                 "uv run python -m djint models download             # models, ~34 MB",
                 "cd ../ui && npm install                             # the app window"]),
           P("The models come from the Essentia project (essentia.upf.edu) and are checked against fixed checksums before "
@@ -285,23 +285,23 @@ story += [PageBreak(), P("GETTING STARTED", "eyebrow"), P("Install and start", "
             "don't."),
           P("Starting the app", "h2"),
           *bullets(["<b>Built app:</b> open <i>ARC.app</i> (in <font face='Courier'>ui/src-tauri/target/release/bundle/macos/</font>). "
-                    "To rebuild it after an update: <font face='Courier'>cd dj-intelligence/ui &amp;&amp; npx tauri build</font>.",
-                    "<b>While developing:</b> <font face='Courier'>cd dj-intelligence/ui &amp;&amp; npx tauri dev</font>.",
+                    "To rebuild it after an update: <font face='Courier'>cd arc/ui &amp;&amp; npx tauri build</font>.",
+                    "<b>While developing:</b> <font face='Courier'>cd arc/ui &amp;&amp; npx tauri dev</font>.",
                     "The app starts the engine for you. If you see <i>“The analysis engine is not reachable”</i>, start it "
                     "by hand with <font face='Courier'>cd engine &amp;&amp; uv run python -m djint serve</font> and the app connects to it."]),
           box("The built app still runs the engine from the project folder (<font face='Courier'>engine/.venv</font>), so "
-              "keep the <font face='Courier'>dj-intelligence</font> folder where it is. A fully self-contained app is the "
+              "keep the <font face='Courier'>arc</font> folder where it is. A fully self-contained app is the "
               "remaining part of Phase 8.", "warn"),
           P("Where your data lives", "h2"),
           table([["What", "Where"],
-                 ["Database (everything you do in the app)", "~/Library/Application Support/DJ Intelligence/library.db"],
-                 ["Analysis files (waveforms, curves, sound fingerprints)", "…/DJ Intelligence/features/"],
-                 ["Backups of the database", "…/DJ Intelligence/backups/ (newest 20)"],
-                 ["Copies of Rekordbox's database read by imports", "…/DJ Intelligence/rekordbox/ (newest 3)"],
-                 ["Rendered transition previews (a cache)", "…/DJ Intelligence/previews/ (newest 40)"],
-                 ["Analysis models", "…/DJ Intelligence/models/"],
+                 ["Database (everything you do in the app)", "~/Library/Application Support/ARC DJ/library.db"],
+                 ["Analysis files (waveforms, curves, sound fingerprints)", "…/ARC DJ/features/"],
+                 ["Backups of the database", "…/ARC DJ/backups/ (newest 20)"],
+                 ["Copies of Rekordbox's database read by imports", "…/ARC DJ/rekordbox/ (newest 3)"],
+                 ["Rendered transition previews (a cache)", "…/ARC DJ/previews/ (newest 40)"],
+                 ["Analysis models", "…/ARC DJ/models/"],
                  ["Exports", "~/Music/ARC Exports/ unless you choose another place"],
-                 ["Log", "~/Library/Logs/DJ Intelligence/engine.log"]], [70 * mm, W - 70 * mm])]
+                 ["Log", "~/Library/Logs/ARC DJ/engine.log"]], [70 * mm, W - 70 * mm])]
 
 # ----------------------------------------------------------------- 1 dashboard ---
 story += chapter(1, "OVERVIEW", "Add your music and analyse it",
@@ -614,14 +614,14 @@ story += [PageBreak(), P("HONESTLY", "eyebrow"), P("Limits to know about", "h1")
                   "profile and marks anything above 48 kHz as <i>check</i>.",
                   "Check the player's manual for high-resolution files."],
                  ["<b>The app isn't self-contained yet</b>: it runs the engine from the project folder.",
-                  "Keep the dj-intelligence folder in place. A standalone build is the remaining Phase 8 work."],
+                  "Keep the arc folder in place. A standalone build is the remaining Phase 8 work."],
                  ["<b>Smart playlists from Rekordbox</b> come in by name only (their rules aren't imported).",
                   "Make a smart crate in the Explorer instead."]], [W / 2, W / 2])]
 
 # ----------------------------------------------------------------- reference ---
 story += [PageBreak(), P("REFERENCE", "eyebrow"), P("Command line and glossary", "h1"), Rule(),
           P("Everything the app does can also be run from Terminal, in the <font face='Courier'>engine</font> folder:"),
-          code(["cd dj-intelligence/engine",
+          code(["cd arc/engine",
                 "uv run python -m djint serve               # start the engine by hand",
                 "uv run python -m djint add \"/Users/you/Music/DJ Library\"",
                 "uv run python -m djint scan                # find new, changed, moved files",
