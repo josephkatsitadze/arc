@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { AnalysisStatus, api, DupGroup, Folder, pickFolder, ScanRun, ScanStatus, Stats, Validation } from "../api";
+import { QualityBadge, VERDICT } from "../components/Quality";
+import { AnalysisStatus, api, DupGroup, QualitySummary, Verdict, Folder, pickFolder, ScanRun, ScanStatus, Stats, Validation } from "../api";
 import { fmtBytes, fmtDuration, fmtHours, fmtRate } from "../format";
 
 interface Props {
@@ -10,9 +11,12 @@ interface Props {
   onScan: (ids?: number[]) => void;
   onChanged: () => void;
   onOpenLibrary: () => void;
+  onOpenDna?: (id: number) => void;
+  onOpenDuplicates?: () => void;
 }
 
-export default function Dashboard({ scan, analysis, onAnalyse, rev, onScan, onChanged, onOpenLibrary }: Props) {
+export default function Dashboard({ scan, analysis, onAnalyse, rev, onScan, onChanged, onOpenLibrary, onOpenDna, onOpenDuplicates }: Props) {
+  const [quality, setQuality] = useState<QualitySummary | null>(null);
   const [valid, setValid] = useState<Validation | null>(null);
   const [showValid, setShowValid] = useState(false);
   const [folders, setFolders] = useState<Folder[]>([]);
@@ -31,7 +35,8 @@ export default function Dashboard({ scan, analysis, onAnalyse, rev, onScan, onCh
     api.scanHistory().then(setHistory);
     api.scanErrors().then(setErrors);
     api.validation().then(setValid);
-  }, [rev, localRev]);
+    api.quality().then(setQuality).catch(() => undefined);
+  }, [rev, localRev, analysis?.state]);
 
   const refresh = () => {
     setLocalRev((r) => r + 1);
@@ -228,6 +233,35 @@ export default function Dashboard({ scan, analysis, onAnalyse, rev, onScan, onCh
         </section>
       )}
 
+      {quality && quality.checked > 0 && (
+        <section className="panel">
+          <div className="panel-head">
+            <h2>Lossless check</h2>
+            <span className="dim small">
+              {quality.checked} of {quality.total} checked ·{" "}
+              {(["genuine", "lossy_source", "suspect", "upsampled", "padded", "inconclusive", "lossy"] as Verdict[])
+                .filter((v) => quality.counts[v]).map((v) => `${quality.counts[v]} ${VERDICT[v].label.toLowerCase()}`).join(" · ")}
+            </span>
+          </div>
+          <p className="faint small">
+            Looks for the steep high-frequency cut-off that MP3/AAC encoders leave, which survives conversion to FLAC/WAV/AIFF; also upsampled
+            high-res files and 24-bit files that only use 16 bits. A heuristic, not proof: a 320 kbps source can look like a mastering filter
+            (marked “possibly”), and quiet or dull tracks can't be judged. Nothing is changed. Sort the Library by <i>Lossless</i> to see them in place.
+          </p>
+          {quality.flagged.length === 0 ? <p className="small ok-t">No problems found.</p> : (
+            <div className="qlist">
+              {quality.flagged.map((t) => (
+                <div key={t.id} className="qrow" onDoubleClick={() => onOpenDna?.(t.id)} title={t.note}>
+                  <span><QualityBadge v={t.verdict} conf={t.confidence} /></span>
+                  <span className="ell small"><span className="strong">{t.artist} – {t.title}</span> <span className="faint">{t.note}</span></span>
+                  <span className="mono small dim">{t.format?.toUpperCase()} {t.sample_rate ? `${t.sample_rate / 1000}k` : ""}{t.bit_depth ? `/${t.bit_depth}` : ""}{t.cutoff_hz ? ` · ${(t.cutoff_hz / 1000).toFixed(1)} kHz` : ""}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
       {dups && dups.length > 0 && (
         <section className="panel">
           <div className="panel-head">
@@ -237,7 +271,8 @@ export default function Dashboard({ scan, analysis, onAnalyse, rev, onScan, onCh
             </span>
             <div className="actions"><button className="btn ghost small" onClick={() => setShowDups(!showDups)}>{showDups ? "Hide" : "Show"}</button></div>
           </div>
-          <p className="faint small">Exact = same decoded audio (FLAC checksum) or byte-identical file. Probable = same artist and title, durations within 3 s; check these yourself, as they may be different masters. Nothing is deleted.</p>
+          <p className="faint small">Exact = same decoded audio (FLAC checksum) or byte-identical file. Probable = same artist and title, durations within 3 s; check these yourself, as they may be different masters.
+            {onOpenDuplicates && <> <button className="link" onClick={onOpenDuplicates}>Review and move extra copies to the Trash →</button></>}</p>
           {showDups && (
             <div className="dups">
               {dups.map((g, i) => (

@@ -185,7 +185,7 @@ def cover(c, doc):
     c.setFillColor(colors.HexColor("#5E5B55"))
     y = 38 * mm
     for line in ["Local and offline · macOS on Apple Silicon", "Engine 0.4.0 · December 2026 · covers Phases 2–6 and 8",
-                 "Your music files and your Rekordbox library are never modified."]:
+                 "Music files are only moved (to the Trash) when you remove a duplicate yourself."]:
         c.drawString(M, y, line)
         y -= 14
     c.restoreState()
@@ -249,7 +249,8 @@ story += [PageBreak(), P("OVERVIEW", "eyebrow"), P("The app in one page", "h1"),
           P("The rules it keeps", "h2"),
           table([["Rule", "What it means for you"],
                  ["Your music is read-only", "Files are only ever opened for reading. Edits you make (titles, BPM, key, mood…) "
-                  "are stored in the app's database as corrections layered on top of the file tags."],
+                  "are stored in the app's database as corrections layered on top of the file tags. The only exception: a "
+                  "duplicate you choose to remove is moved to the Trash, and can be restored."],
                  ["Nothing leaves your Mac", "No account, no cloud, no API key. The only download is the analysis models, "
                   "once, at setup."],
                  ["No invented values", "Every BPM, key, energy or mood value is measured from the audio and shows its "
@@ -319,9 +320,23 @@ story += [P("Add folders and scan", "h2"),
           *bullets(["<b>Library health</b>: formats, resolutions, genre tags and how much of the library is analysed.",
                     "<b>Check against your existing tags</b>: compares the BPM and key the app measured with the ones "
                     "written in your files by other software, and lists the disagreements so you can listen and decide.",
-                    "<b>Duplicates</b>: files with identical audio (same recording, even with different tags or names).",
+                    "<b>Lossless check</b>: which files are really lossless. See below.",
+                    "<b>Duplicates</b>: files with identical audio (same recording, even with different tags or names). "
+                    "<b>Review and move extra copies to the Trash</b> opens Explorer › Duplicates.",
                     "<b>Unreadable files</b>: files that couldn't be read, with the reason. Fix or remove them and rescan.",
-                    "<b>Scan history</b>, and <b>Back up database now</b> for a manual backup."])]
+                    "<b>Scan history</b>, and <b>Back up database now</b> for a manual backup."]),
+          P("Is it really lossless?", "h2"),
+          P("Looks for the steep high-frequency cut-off that MP3 and AAC encoders leave (about 16 kHz at 128 kbps, 19–20.5 kHz at 256–320 kbps). The cut-off survives conversion to FLAC, WAV or AIFF; genuine recordings roll off gradually. Also flags 88.2/96 kHz files with nothing above ~24 kHz (upsampled) and 24-bit files that only use 16 bits (padded)."),
+          table([["Badge", "Meaning"],
+                 ["Green tick", "No lossy traces: content reaches the top of the band without a cliff."],
+                 ["LOSSY", "Made from a lossy file. The note gives the cut-off and the likely bitrate of the source."],
+                 ["?", "Possibly from a lossy file: a cut-off at 19.5–20.7 kHz, typical of 256–320 kbps but also of some masters."],
+                 ["UP", "Upsampled: a high-resolution file made from 44.1/48 kHz audio."],
+                 ["16b", "A 24-bit file whose samples only use 16 bits."],
+                 ["–", "Can't judge: too little high-frequency content for a cut-off to show."]], [22 * mm, W - 22 * mm]),
+          box("This is evidence, not proof. High-bitrate AAC can leave no cut-off at all, and a mastering filter can look like a "
+              "320 kbps MP3. Sort the Library by <b>Lossless</b> to see the flagged files first; double-click one for its "
+              "measurements in Track DNA. Nothing is changed.", "note")]
 
 # ----------------------------------------------------------------- 2 library ---
 story += chapter(2, "LIBRARY", "Browse and correct", "A fast table of every track, with the measured BPM, key, "
@@ -398,8 +413,23 @@ story += [P("Find: filters", "h2"),
                     "Scroll to zoom, drag to pan, click a track to open its DNA, Shift-click to listen, Option-click to find similar, <b>reset view</b> to start over.",
                     "<b>Overlooked</b>: good tracks you haven't touched (never opened, rated, tagged or crated), close in "
                     "sound to the ones you love.",
-                    "<b>Duplicates</b>: <i>Versions of the same track</i> across different files, formats or edits, found "
-                    "by sound rather than by name."]),
+                    "<b>Duplicates</b>: every group of copies of the same recording, and below them, <i>versions</i> "
+                    "(different mixes or edits) for reference only."]),
+          P("Remove duplicates", "h2"),
+          steps(["Open <b>Explorer › Duplicates</b> (or <i>Review and move extra copies</i> on the Dashboard). Each group shows "
+                 "every copy with its format, lossless check, size, and whether it is in Rekordbox (<b>RB</b>), your sets, "
+                 "crates or has hot cues. <i>suggested keep</i> marks the best copy: real lossless, then higher resolution, "
+                 "then the one you already use.",
+                 "Click <b>trash</b> on the copies you don't want, or <b>Select suggested (identical only)</b> to pick every "
+                 "extra copy in the identical groups. Nothing is selected until you do. Groups marked <i>to check</i> are not "
+                 "byte-identical: listen first.",
+                 "Click <b>Review &amp; move to Trash…</b>. The review lists every file, the copy that stays, and warnings, "
+                 "for example a file in your Rekordbox collection.",
+                 "Confirm. The files go to the macOS Trash; sets, crates, rating, tags and hot cues move to the kept copy; "
+                 "the database is backed up first.",
+                 "Changed your mind? <b>Moved to the Trash</b> at the bottom has <b>Restore</b> for every file still in the Trash."]),
+          box("A copy inside a folder you use as a playlist disappears from that folder. A removed file that is in your "
+              "Rekordbox collection shows as missing in Rekordbox: relink it to the kept file there. The app never edits Rekordbox.", "warn"),
           P("Tags, crates and ratings", "h2"),
           *bullets(["<b>Tags</b>: your own labels (for example <i>warm-up</i> or <i>B2B with Sam</i>). Add them from the "
                     "results or from Track DNA.",
@@ -532,7 +562,8 @@ story += [P("A. Import your Rekordbox library (read-only)", "h2"),
 # ----------------------------------------------------------------- safety ---
 story += [PageBreak(), P("YOUR DATA", "eyebrow"), P("Your data and safety", "h1"), Rule(),
           table([["Part", "What happens"],
-                 ["Music files", "Only read. Never renamed, moved, tagged or rewritten. Your corrections live in the app's database."],
+                 ["Music files", "Only read. Never renamed, tagged or rewritten; your corrections live in the app's database. The one "
+                  "exception: a duplicate you choose to remove is moved to the Trash (never deleted) and can be restored."],
                  ["Rekordbox library", "Never written. Imports read a copy of its database; exports are new XML files "
                   "that you import yourself. The app refuses to write anything inside Rekordbox's folder."],
                  ["Exported files", "Written in one go (no half-written files). An existing file with the same name is "

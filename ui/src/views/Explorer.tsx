@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, artworkUrl, Crate, ExplorerQuery, ExplorerResult, ExplorerTrack, Facets, MapPoint, NearDupGroup, Overlooked, Range, Tag } from "../api";
+import { api, artworkUrl, Crate, TrashEntry, DupReview, DupReviewGroup, DupTrack, RemovePlan, RemoveResult, ExplorerQuery, ExplorerResult, ExplorerTrack, Facets, MapPoint, NearDupGroup, Overlooked, Range, Tag } from "../api";
 import { fmtTime, keyName } from "../format";
 import { TagChip, TagEditor } from "../components/UserControls";
 import { NowPlaying, PlayButton, PlayCell, player } from "../components/Player";
 import { AXES } from "./TrackDNA";
+import { QualityBadge } from "../components/Quality";
 
-type Tab = "find" | "map" | "overlooked" | "duplicates";
+export type Tab = "find" | "map" | "overlooked" | "duplicates";
 const VOCALS = ["instrumental", "vocal samples", "full vocals"];
 const SORTS: [string, string][] = [
   ["similarity", "similarity"], ["energy", "energy"], ["drive", "drive"], ["bpm", "BPM"], ["date_added", "recently added"],
@@ -105,8 +106,9 @@ const toggle = (arr: string[] | undefined, v: string) => {
   return n.length ? n : undefined;
 };
 
-export default function Explorer({ active = true, rev, onOpenDna, seed, onSeedUsed }: { active?: boolean; rev: number; onOpenDna: (id: number) => void; seed?: number | null; onSeedUsed?: () => void }) {
+export default function Explorer({ active = true, rev, onOpenDna, seed, onSeedUsed, openTab, onTabUsed, onChanged }: { active?: boolean; rev: number; onOpenDna: (id: number) => void; seed?: number | null; onSeedUsed?: () => void; openTab?: Tab | null; onTabUsed?: () => void; onChanged?: () => void }) {
   const [tab, setTab] = useState<Tab>("find");
+  useEffect(() => { if (openTab) { setTab(openTab); onTabUsed?.(); } }, [openTab, onTabUsed]);
   const [facets, setFacets] = useState<Facets | null>(null);
   const [tags, setTags] = useState<Tag[]>([]);
   const [crates, setCrates] = useState<Crate[]>([]);
@@ -306,7 +308,7 @@ export default function Explorer({ active = true, rev, onOpenDna, seed, onSeedUs
         )}
         {tab === "map" && <LibraryMap query={q} matches={res?.tracks} onOpenDna={onOpenDna} onSimilar={findSimilar} />}
         {tab === "overlooked" && <OverlookedView rev={userRev} onOpenDna={onOpenDna} onSimilar={findSimilar} />}
-        {tab === "duplicates" && <DuplicatesView onOpenDna={onOpenDna} />}
+        {tab === "duplicates" && <DuplicatesView onOpenDna={onOpenDna} onChanged={onChanged} />}
       </div>
       <NowPlaying active={active} onOpenDna={onOpenDna} fallback={selTrack} />
     </div>
@@ -527,28 +529,192 @@ function OverlookedView({ rev, onOpenDna, onSimilar }: { rev: number; onOpenDna:
   );
 }
 
-function DuplicatesView({ onOpenDna }: { onOpenDna: (id: number) => void }) {
-  const [d, setD] = useState<{ count: number; groups: NearDupGroup[] } | null>(null);
-  useEffect(() => { api.nearDuplicates().then(setD); }, []);
-  if (!d) return <p className="faint pad">Comparing…</p>;
-  const by = (k: string) => d.groups.filter((g) => g.kind === k);
+function fmtSize(b: number | null | undefined) {
+  if (!b) return "—";
+  return b >= 1e9 ? `${(b / 1e9).toFixed(2)} GB` : `${Math.round(b / 1e6)} MB`;
+}
+
+function DupRow({ t, removing, isSuggested, onToggle, onOpenDna }: { t: DupTrack; removing: boolean; isSuggested: boolean; onToggle: (rm: boolean) => void; onOpenDna: (id: number) => void }) {
+  return (
+    <div className={"dupt" + (removing ? " rm" : "")} onDoubleClick={() => onOpenDna(t.id)}>
+      <span className="choice">
+        <button className={"keep" + (!removing ? " on" : "")} onClick={() => onToggle(false)}>keep</button>
+        <button className={"rm" + (removing ? " on" : "")} onClick={() => onToggle(true)}>trash</button>
+      </span>
+      <QualityBadge v={t.quality} conf={t.quality_confidence} />
+      <span className="ell small" title={t.path}>
+        <span className="mono">{t.rel_path}</span>
+        {isSuggested && <span className="ok-t small"> · suggested keep</span>}
+      </span>
+      <span className="mono small dim">{(t.format ?? "").toUpperCase()} · {t.sample_rate ? `${t.sample_rate / 1000}k` : "—"}{t.bit_depth ? `/${t.bit_depth}` : t.bitrate ? ` ${Math.round(t.bitrate / 1000)}k` : ""}</span>
+      <span className="mono small faint">{fmtSize(t.file_size)}</span>
+      <span className="chips">
+        {t.in_rekordbox ? <span className="chip rb" title={`In your Rekordbox collection, played ${t.rb_play_count ?? 0}×`}>RB {t.rb_play_count ?? 0}×</span> : null}
+        {t.in_sets ? <span className="chip" title="Used in sets">set {t.in_sets}</span> : null}
+        {t.in_crates ? <span className="chip" title="In crates">crate {t.in_crates}</span> : null}
+        {t.hot_cues ? <span className="chip" title="Hot cues">cues {t.hot_cues}</span> : null}
+        {t.rating ? <span className="chip">{"★".repeat(t.rating)}</span> : null}
+      </span>
+    </div>
+  );
+}
+
+function DuplicatesView({ onOpenDna, onChanged }: { onOpenDna: (id: number) => void; onChanged?: () => void }) {
+  const [rv, setRv] = useState<DupReview | null>(null);
+  const [near, setNear] = useState<{ count: number; groups: NearDupGroup[] } | null>(null);
+  const [rm, setRm] = useState<Set<number>>(new Set());
+  const [plan, setPlan] = useState<RemovePlan | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [done, setDone] = useState<RemoveResult | null>(null);
+  const [rev, setRev] = useState(0);
+  const [show, setShow] = useState<"all" | "certain" | "check">("all");
+  const [log, setLog] = useState<TrashEntry[]>([]);
+
+  useEffect(() => {
+    setRv(null);
+    api.dupReview().then((r) => {
+      setRv(r);
+      setRm(new Set());   // nothing is selected until you choose
+    });
+    api.nearDuplicates().then(setNear);
+    api.trashLog().then(setLog).catch(() => undefined);
+  }, [rev]);
+  const restore = async (ids: number[]) => {
+    try {
+      const r = await api.restoreTrash(ids);
+      if (r.failed.length) setErr(r.failed.map((f) => f.error).join("; "));
+      setRev((x) => x + 1);
+      onChanged?.();
+    } catch (e) { setErr((e as Error).message); }
+  };
+
+  if (!rv) return <p className="faint pad">Comparing…</p>;
+  const sizeOf = new Map(rv.groups.flatMap((g) => g.tracks.map((t) => [t.id, t.file_size ?? 0] as [number, number])));
+  const bytes = [...rm].reduce((a, id) => a + (sizeOf.get(id) ?? 0), 0);
+  const toggle = (g: DupReviewGroup, id: number, remove: boolean) => {
+    const n = new Set(rm);
+    if (remove) n.add(id); else n.delete(id);
+    if (g.tracks.every((t) => n.has(t.id))) { setErr("Keep at least one copy in each group."); return; }
+    setErr(null);
+    setRm(n);
+  };
+  const review = async () => {
+    setErr(null);
+    try { setPlan(await api.dupPlan([...rm])); } catch (e) { setErr((e as Error).message); }
+  };
+  const go = async () => {
+    if (!plan) return;
+    setBusy(true);
+    try {
+      const r = await api.dupTrash(plan.items.map((i) => i.id));
+      setDone(r);
+      setPlan(null);
+      setRev((x) => x + 1);
+      onChanged?.();
+    } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  };
+  const groups = rv.groups.filter((g) => show === "all" || (show === "certain") === g.certain);
+  const versions = near?.groups.filter((g) => g.kind === "versions" && g.verdict !== "same recording") ?? [];
+
   return (
     <section className="ex-results">
-      <p className="lede small">Beyond the exact duplicates on the Dashboard. Nothing is deleted or changed; review and tidy them in Finder or Rekordbox.</p>
-      {(["same audio", "versions"] as const).map((k) => (
-        <div key={k} className="ogroup">
-          <h3>{k === "same audio" ? "Same recording, different file or name" : "Versions of the same track"} <span className="faint small">{by(k).length}</span></h3>
-          <p className="faint small">{k === "same audio" ? "near-identical sound embedding (cosine ≥ 0.985), same tempo and key" : "same artist and title once mix, edit and remaster suffixes are removed"}</p>
-          {by(k).length === 0 && <p className="faint small">None found.</p>}
-          {by(k).map((g, i) => (
+      <div className="dupbar">
+        <span><span className="strong">{rv.count}</span> duplicate groups · <span className="mono">{fmtSize(rv.reclaimable)}</span> in extra copies</span>
+        <span className="seg">
+          {(["all", "certain", "check"] as const).map((k) => (
+            <button key={k} className={show === k ? "on" : ""} onClick={() => setShow(k)}>{{ all: "all", certain: "identical", check: "to check" }[k]}</button>
+          ))}
+        </span>
+        <span className="grow" />
+        <span className="small">{rm.size} file{rm.size === 1 ? "" : "s"} selected · <span className="mono">{fmtSize(bytes)}</span></span>
+        <button className="btn small" title="In every identical group, select all copies except the suggested one"
+          onClick={() => setRm(new Set(rv.groups.filter((g) => g.certain).flatMap((g) => g.tracks.filter((t) => t.id !== g.keep).map((t) => t.id))))}>
+          Select suggested (identical only)</button>
+        <button className="btn small ghost" onClick={() => setRm(new Set())} disabled={!rm.size}>Clear</button>
+        <button className="btn primary small" disabled={!rm.size || busy} onClick={review}>Review & move to Trash…</button>
+      </div>
+      {err && <p className="err small">{err}</p>}
+      {done && (
+        <div className="notice">
+          Moved {done.moved} file{done.moved === 1 ? "" : "s"} ({fmtSize(done.bytes)}) to the Trash. <b>Restore</b> below puts them back while they are still in the Trash.
+          {done.backup && <> Database backed up first ({done.backup}).</>}
+          {done.failed.length > 0 && <div className="err small">{done.failed.length} not moved: {done.failed.slice(0, 3).map((f) => `${f.path.split("/").pop()}: ${f.error}`).join("; ")}</div>}
+        </div>
+      )}
+      <p className="lede small">
+        Choose <b>trash</b> on the copies you don't want. Files are only moved to the macOS Trash, never deleted, can be restored here, and one
+        copy of each group is always kept. The suggested keep is real lossless first, then higher resolution, then the copy in Rekordbox and your sets.
+        A copy inside a folder you use as a playlist disappears from that folder. Groups marked <i>to check</i> are not byte-identical: listen first.
+      </p>
+      {groups.map((g) => (
+        <div key={g.key} className="dupg">
+          <div className="dupg-head">
+            <span className={"dup-kind " + (g.certain ? "exact-audio" : "probable")}>{g.kind}</span>
+            <span className="strong">{g.tracks[0].artist} – {g.tracks[0].title}</span>
+            <span className="faint small">{g.basis}{g.similarity != null ? ` · similarity ${g.similarity.toFixed(3)}` : ""}</span>
+            <span className="faint small">· keep suggestion: {g.why}</span>
+          </div>
+          {g.tracks.map((t) => <DupRow key={t.id} t={t} removing={rm.has(t.id)} isSuggested={t.id === g.keep} onToggle={(r) => toggle(g, t.id, r)} onOpenDna={onOpenDna} />)}
+        </div>
+      ))}
+      {groups.length === 0 && <p className="faint small">No duplicates here.</p>}
+
+      {log.length > 0 && (
+        <div className="ogroup">
+          <h3>Moved to the Trash <span className="faint small">{log.filter((l) => l.can_restore).length} restorable</span>
+            {log.some((l) => l.can_restore) && <button className="btn small ghost" style={{ marginLeft: 10 }} onClick={() => restore(log.filter((l) => l.can_restore).map((l) => l.id))}>Restore all</button>}
+          </h3>
+          {log.slice(0, 50).map((l) => (
+            <div key={l.id} className="dupt" style={{ gridTemplateColumns: "130px minmax(0,1fr) 80px 90px" }}>
+              <span className="mono small faint">{l.trashed_at.slice(0, 16)}</span>
+              <span className="ell small mono" title={l.path}>{l.path.replace(/^.*?DJ Library\//, "")}</span>
+              <span className="mono small faint">{fmtSize(l.size)}</span>
+              {l.can_restore ? <button className="btn small" onClick={() => restore([l.id])}>Restore</button>
+                : <span className="faint small">{l.restored_at ? "restored" : l.back ? "back in place" : "Trash emptied"}</span>}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {versions.length > 0 && (
+        <div className="ogroup">
+          <h3>Versions of the same track <span className="faint small">{versions.length}</span></h3>
+          <p className="faint small">Same artist and title once mix/edit suffixes are removed, but different audio (different mixes or edits). Shown for reference; not offered for removal.</p>
+          {versions.map((g, i) => (
             <div key={i} className="dupgroup">
               {g.similarity != null && <span className="faint small mono">sound similarity {g.similarity.toFixed(3)}{g.verdict ? ` · ${g.verdict}` : ""}</span>}
-              {k === "versions" && g.similarity == null && <span className="faint small">audio not compared yet (needs the model stage)</span>}
               {g.tracks.map((t) => <BriefRow key={t.id} t={t} onOpenDna={onOpenDna} />)}
             </div>
           ))}
         </div>
-      ))}
+      )}
+
+      {plan && (
+        <div className="modal-back" onClick={() => !busy && setPlan(null)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <h2>Move {plan.files} file{plan.files === 1 ? "" : "s"} to the Trash?</h2>
+            <p className="dim small">
+              {fmtSize(plan.bytes)} · the files go to the macOS Trash and can be restored from this screen until you empty it. Sets, crates, rating, tags and hot cues move to the copy you keep.
+              The database is backed up first.
+            </p>
+            {plan.in_rekordbox > 0 && (
+              <p className="warn-t small">{plan.in_rekordbox} of these are in your Rekordbox collection. Rekordbox will show them as missing: relink them to the kept file in Rekordbox, or remove them there. DJ Intelligence never edits Rekordbox.</p>
+            )}
+            {plan.items.map((i) => (
+              <div key={i.id} className="plan-item">
+                <div className="mono small"><span className="err">✕</span> {i.rel_path} <span className="faint">{fmtSize(i.size)}</span></div>
+                <div className="mono small dim">  keep → {i.keep.rel_path}</div>
+                {i.warnings.map((w) => <div key={w} className="small warn-t">  {w}</div>)}
+              </div>
+            ))}
+            <div className="actions">
+              <button className="btn" disabled={busy} onClick={() => setPlan(null)}>Cancel</button>
+              <button className="btn primary" disabled={busy} onClick={go}>{busy ? "Moving…" : `Move ${plan.files} to Trash`}</button>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

@@ -3,8 +3,9 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { api, artworkUrl, TrackRow } from "../api";
 import { fmtBpm, fmtDate, fmtDuration, fmtRate, keyName } from "../format";
 import Inspector from "../components/Inspector";
+import { QualityBadge } from "../components/Quality";
 
-type SortKey = "title" | "artist" | "album" | "genre" | "label" | "bpm" | "key" | "energy" | "drive" | "duration" | "format" | "sample_rate" | "date_added";
+type SortKey = "title" | "artist" | "album" | "genre" | "label" | "bpm" | "key" | "energy" | "drive" | "duration" | "format" | "sample_rate" | "quality" | "date_added";
 
 const COLS: { key: SortKey | null; label: string; title?: string; cls?: string }[] = [
   { key: null, label: "" },
@@ -18,6 +19,7 @@ const COLS: { key: SortKey | null; label: string; title?: string; cls?: string }
   { key: "drive", label: "Drive", title: "Rhythmic propulsion, 1-10, relative to your library" },
   { key: "duration", label: "Time", cls: "num" },
   { key: "sample_rate", label: "Bit/kHz", cls: "num" },
+  { key: "quality", label: "Lossless", title: "Lossless check: ✓ no lossy traces · LOSSY made from a lossy file · ? possibly · UP upsampled · 16b padded bit depth. Sort to see problems first." },
   { key: "date_added", label: "Added", cls: "num" },
 ];
 
@@ -200,6 +202,7 @@ export default function Library({ rev, onScan, goDashboard, onOpenDna }: { rev: 
                     <Meter10 v={r.drive} />
                     <div className="cell num">{fmtDuration(r.duration)}</div>
                     <div className={"cell num" + ((r.bit_depth ?? 0) >= 24 ? " hires" : " dim")}>{fmtRate(r.sample_rate, r.bit_depth)}</div>
+                    <div className="cell"><QualityBadge v={r.quality} conf={r.quality_confidence} /></div>
                     <div className="cell num faint">{fmtDate(r.date_added)}</div>
                   </div>
                 );

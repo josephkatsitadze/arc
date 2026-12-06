@@ -13,7 +13,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from . import architect, config, cues, db, dna, explorer, export, library, logs, preview, rekordbox, sets, transitions, userdata
+from . import architect, config, cues, db, dna, explorer, export, library, logs, preview, rekordbox, sets, tidy, transitions, userdata
 from .jobs import jobs
 
 log = logging.getLogger(__name__)
@@ -630,6 +630,58 @@ def artwork(art_id: int):
 def stats():
     with db.session() as c:
         return library.stats(c)
+
+
+class RemoveIn(BaseModel):
+    remove: list[int]
+
+
+@app.get("/quality")
+def quality_summary():
+    with db.session() as c:
+        return tidy.quality_summary(c)
+
+
+@app.get("/tracks/{track_id}/quality")
+def track_quality(track_id: int):
+    with db.session() as c:
+        return {"quality": tidy.track_quality(c, track_id)}
+
+
+@app.get("/duplicates/review")
+def duplicates_review():
+    with db.session() as c:
+        return tidy.review(c)
+
+
+@app.post("/duplicates/plan")
+def duplicates_plan(body: RemoveIn):
+    with db.session() as c:
+        return _bad(lambda: tidy.plan(c, body.remove))
+
+
+@app.post("/duplicates/trash")
+def duplicates_trash(body: RemoveIn):
+    if jobs.busy:
+        raise HTTPException(409, "a scan is running: wait for it to finish")
+    with db.session() as c:
+        return _bad(lambda: tidy.trash(c, body.remove))
+
+
+class IdsIn(BaseModel):
+    ids: list[int]
+
+
+@app.post("/duplicates/restore")
+def duplicates_restore(body: IdsIn):
+    with db.session() as c:
+        return tidy.restore(c, body.ids)
+
+
+@app.get("/duplicates/trash-log")
+def duplicates_trash_log():
+    with db.session() as c:
+        return tidy.trash_history(c)
 
 
 @app.get("/duplicates")

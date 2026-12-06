@@ -45,6 +45,8 @@ export interface TrackRow {
   lufs: number | null;
   analysed: number;
   analysis_override_count: number;
+  quality?: Verdict | null;
+  quality_confidence?: string | null;
 }
 
 export interface AnalysisStatus {
@@ -64,6 +66,31 @@ export interface AnalysisStatus {
 export interface Segment { idx: number; start: number; end: number; start_bar: number; bars: number; label: string; energy: number; drive: number; kick: number }
 export interface Cue { kind: "mix_in" | "mix_out"; time: number; bar: number; note: string }
 export interface Labelled { label: string; basis: string }
+
+export type Verdict = "genuine" | "lossy_source" | "suspect" | "upsampled" | "padded" | "inconclusive" | "lossy";
+export interface QualityInfo {
+  track_id: number; verdict: Verdict; confidence: "high" | "medium" | "low"; flags: string[]; note: string; label: string;
+  cutoff_hz: number | null; cliff_db: number | null; above_db: number | null; hf_db: number | null; content_top_hz: number | null;
+  sample_rate: number | null; bits_used: number | null; analyzed_at: string; quality_version: string;
+}
+export interface QualityFlagged {
+  id: number; title: string | null; artist: string | null; rel_path: string; format: string; sample_rate: number | null; bit_depth: number | null;
+  bitrate: number | null; verdict: Verdict; confidence: string; note: string; cutoff_hz: number | null; cliff_db: number | null;
+  content_top_hz: number | null; bits_used: number | null;
+}
+export interface QualitySummary { counts: Partial<Record<Verdict, number>>; checked: number; total: number; flagged: QualityFlagged[]; labels: Record<Verdict, string> }
+export interface DupTrack {
+  id: number; path: string; rel_path: string; title: string | null; artist: string | null; format: string | null; sample_rate: number | null;
+  bit_depth: number | null; bitrate: number | null; file_size: number | null; duration: number | null; bpm: number | null; key: string | null;
+  quality: Verdict | null; quality_confidence: string | null; quality_note: string | null; rating: number | null;
+  in_sets: number; in_crates: number; hot_cues: number; tags: number; rb_play_count: number | null; in_rekordbox: number;
+}
+export interface DupReviewGroup { key: number; kind: string; basis: string; similarity: number | null; certain: boolean; keep: number; why: string; tracks: DupTrack[]; reclaim: number }
+export interface DupReview { groups: DupReviewGroup[]; count: number; reclaimable: number; labels: Record<Verdict, string> }
+export interface RemovePlanItem { id: number; path: string; rel_path: string; title: string | null; artist: string | null; size: number | null; format: string | null; quality: Verdict | null; keep: { id: number; rel_path: string; format: string | null }; warnings: string[] }
+export interface RemovePlan { items: RemovePlanItem[]; files: number; bytes: number; in_rekordbox: number }
+export interface TrashEntry { id: number; track_id: number | null; path: string; kept_id: number | null; size: number | null; trashed_at: string; trash_path: string | null; restored_at: string | null; in_trash: boolean; back: boolean; can_restore: boolean }
+export interface RemoveResult { moved: number; bytes: number; failed: { id: number; path: string; error: string }[]; backup: string | null; items: RemovePlanItem[] }
 
 export interface HotCue { num: number; pad: string; start: number; name: string | null; color: string | null; grid: string | null; updated_at: string }
 export interface RbCue { kind: string; num: number | null; start: number; end: number | null; name: string | null; color: string | null }
@@ -436,6 +463,13 @@ export const api = {
   analysisStatus: () => req<AnalysisStatus>("/analysis/status"),
   validation: () => req<Validation>("/analysis/validation"),
   trackDna: (id: number) => req<TrackDNA>(`/tracks/${id}/dna`),
+  quality: () => req<QualitySummary>("/quality"),
+  trackQuality: (id: number) => req<{ quality: QualityInfo | null }>(`/tracks/${id}/quality`),
+  dupReview: () => req<DupReview>("/duplicates/review"),
+  dupPlan: (remove: number[]) => req<RemovePlan>("/duplicates/plan", { method: "POST", body: JSON.stringify({ remove }) }),
+  dupTrash: (remove: number[]) => req<RemoveResult>("/duplicates/trash", { method: "POST", body: JSON.stringify({ remove }) }),
+  trashLog: () => req<TrashEntry[]>("/duplicates/trash-log"),
+  restoreTrash: (ids: number[]) => req<{ restored: number; failed: { id: number; error: string }[] }>("/duplicates/restore", { method: "POST", body: JSON.stringify({ ids }) }),
   cues: (id: number) => req<CueState>(`/tracks/${id}/cues`),
   setCue: (id: number, num: number, body: { start: number; name?: string | null; color?: string | null; snap: Snap }) =>
     req<CueState>(`/tracks/${id}/cues/${num}`, { method: "PUT", body: JSON.stringify(body) }),

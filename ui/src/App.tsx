@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { AnalysisStatus, api, ScanStatus } from "./api";
 import Dashboard from "./views/Dashboard";
-import Explorer from "./views/Explorer";
+import Explorer, { Tab as ExTab } from "./views/Explorer";
 import SetArchitect from "./views/SetArchitect";
 import TransitionLab, { LabRequest } from "./views/TransitionLab";
 import Library from "./views/Library";
@@ -22,6 +22,8 @@ const NAV: { id: ViewId; label: string; phase?: number }[] = [
 
 export default function App() {
   const [view, setView] = useState<ViewId>("library");
+  const [exTab, setExTab] = useState<ExTab | null>(null);
+  const clearExTab = useCallback(() => setExTab(null), []);
   const [engine, setEngine] = useState<"connecting" | "up" | "down">("connecting");
   const [version, setVersion] = useState("");
   const [scan, setScan] = useState<ScanStatus | null>(null);
@@ -176,7 +178,7 @@ export default function App() {
         </div>
       </aside>
       <main className="main">
-        {view === "dashboard" && <Dashboard scan={scan} analysis={analysis} onAnalyse={startAnalysis} rev={libraryRev} onScan={startScan} onChanged={() => setLibraryRev((r) => r + 1)} onOpenLibrary={() => setView("library")} />}
+        {view === "dashboard" && <Dashboard scan={scan} analysis={analysis} onAnalyse={startAnalysis} rev={libraryRev} onScan={startScan} onChanged={() => setLibraryRev((r) => r + 1)} onOpenLibrary={() => setView("library")} onOpenDna={openDna} onOpenDuplicates={() => { setExTab("duplicates"); setView("explorer"); }} />}
         {view === "library" && <Library rev={libraryRev} onScan={() => startScan()} goDashboard={() => setView("dashboard")} onOpenDna={openDna} />}
         {view === "dna" && <TrackDNA trackId={dnaTrack} onPick={openDna} backLabel={NAV.find((n) => n.id === dnaFrom)?.label ?? "Library"} onBack={() => setView(dnaFrom)} onFindSimilar={findSimilar} />}
         {/* Explorer stays mounted (hidden) after the first visit so filters, results and scroll survive a trip to Track DNA */}
@@ -187,7 +189,8 @@ export default function App() {
         )}
         {(opened.has("explorer") || view === "explorer") && (
           <div style={{ display: view === "explorer" ? "contents" : "none" }}>
-            <Explorer active={view === "explorer"} rev={libraryRev} onOpenDna={openDna} seed={similarSeed} onSeedUsed={() => setSimilarSeed(null)} />
+            <Explorer active={view === "explorer"} rev={libraryRev} onOpenDna={openDna} seed={similarSeed} onSeedUsed={() => setSimilarSeed(null)}
+              openTab={exTab} onTabUsed={clearExTab} onChanged={() => setLibraryRev((r) => r + 1)} />
           </div>
         )}
         {(opened.has("transitions") || view === "transitions") && (

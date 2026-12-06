@@ -1,3 +1,4 @@
+import { QualityDetail } from "./Quality";
 import { useEffect, useRef, useState } from "react";
 import { api, artworkUrl, audioUrl, TrackDetail, TrackDNA } from "../api";
 import { fmtBpm, fmtBytes, fmtDate, fmtDuration, keyName } from "../format";
@@ -153,6 +154,7 @@ export default function Inspector({ trackId, onChanged, onClose, onSelect, onOpe
         <div className="kv"><div className="k">Format</div><div className="v mono">{t.format?.toUpperCase()} · {t.codec}</div></div>
         <div className="kv"><div className="k">Resolution</div><div className="v mono">{t.bit_depth ? `${t.bit_depth}-bit · ` : ""}{t.sample_rate ? `${(t.sample_rate / 1000).toFixed(1)} kHz` : "—"}{t.channels ? ` · ${t.channels === 2 ? "stereo" : t.channels === 1 ? "mono" : t.channels + " ch"}` : ""}</div></div>
         <div className="kv"><div className="k">Bitrate</div><div className="v mono">{t.bitrate ? `${Math.round(t.bitrate / 1000)} kbps` : "—"}</div></div>
+        <div className="kv"><div className="k">Lossless</div><div className="v small"><QualityDetail trackId={t.id} compact /></div></div>
         <div className="kv"><div className="k">Duration</div><div className="v mono">{fmtDuration(t.duration)}</div></div>
         <div className="kv"><div className="k">Size</div><div className="v mono">{fmtBytes(t.file_size)}</div></div>
         <div className="kv"><div className="k">Added</div><div className="v mono">{fmtDate(t.date_added)}</div></div>

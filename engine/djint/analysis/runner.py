@@ -1,7 +1,7 @@
 """Runs the analysis stages over the library in a process pool and stores results.
 
-Two stages per track: 'analysis' (DSP measurements, analyzer.py) and 'ml' (pretrained models,
-ml.py; only when the models are installed). Resumable and incremental: a stage re-runs only if
+Three stages per track: 'analysis' (DSP measurements, analyzer.py), 'ml' (pretrained models,
+ml.py; only when the models are installed) and 'quality' (is a lossless file really lossless, quality.py). Resumable and incremental: a stage re-runs only if
 it has no result for its current version or the file changed (quick_hash). Cancel stops after
 in-flight tracks finish.
 """
@@ -20,6 +20,7 @@ from .. import config, db, dna
 from . import models
 from .analyzer import ANALYSIS_VERSION
 from .ml import ML_VERSION
+from .quality import QUALITY_VERSION
 
 log = logging.getLogger(__name__)
 COLUMNS = [
@@ -29,6 +30,9 @@ COLUMNS = [
     "centroid_hz", "low_share", "high_share", "perc_ratio", "onset_rate", "kick_coverage", "pulse_clarity",
     "bass_fill", "swing", "swing_spread", "offbeat", "syncopation", "n_bars",
 ]
+Q_COLUMNS = ["verdict", "confidence", "flags", "note", "cutoff_hz", "cliff_db", "above_db", "hf_db", "content_top_hz",
+             "sample_rate", "bits_used", "seconds"]
+ALL_STAGES = ("analysis", "ml", "quality")
 ML_COLUMNS = [
     "seconds", "patches", "voice_mean", "voice_fraction", "voice_longest_s", "voice_female",
     "aggressive", "sad", "happy", "relaxed", "party", "dark_timbre", "dark_nsynth", "tonal",
@@ -48,9 +52,17 @@ def _warm() -> None:
     import librosa  # noqa: F401
 
 
-def _work(track_id: int, path: str, dsp: bool, ml: bool) -> tuple[int, dict]:
-    """Returns (track_id, {'dsp': (result, error), 'ml': (result, error)}) for the stages asked."""
+def _work(track_id: int, path: str, dsp: bool, ml: bool, q: dict | None = None) -> tuple[int, dict]:
+    """Returns (track_id, {'dsp': (result, error), 'ml': ..., 'quality': ...}) for the stages asked."""
     out: dict = {}
+    if q is not None:
+        from . import quality
+        try:
+            res = quality.analyze(path, q.get("format"), q.get("bit_depth"), q.get("bitrate"))
+            res["flags"] = ",".join(res.get("flags") or []) or None
+            out["quality"] = (res, None)
+        except Exception as ex:
+            out["quality"] = (None, f"{type(ex).__name__}: {ex}")
     if dsp:
         from .analyzer import analyze
         try:
@@ -95,33 +107,37 @@ class AnalysisProgress:
 
 
 def pending(conn, track_ids: list[int] | None = None, force: bool = False,
-            stages: tuple[str, ...] = ("analysis", "ml")) -> list[tuple[int, str, bool, bool]]:
-    """[(track_id, path, needs_dsp, needs_ml)] for tracks with at least one stage to run."""
+            stages: tuple[str, ...] = ALL_STAGES) -> list[tuple[int, str, bool, bool, dict | None]]:
+    """[(track_id, path, needs_dsp, needs_ml, quality_args|None)] for tracks with at least one stage to run."""
     use_ml = "ml" in stages and models.available()
     q = """SELECT t.id, t.path,
                   (a.track_id IS NULL OR a.analysis_version != ? OR a.quick_hash IS NOT t.quick_hash) AS need_dsp,
-                  (m.track_id IS NULL OR m.ml_version != ? OR m.quick_hash IS NOT t.quick_hash) AS need_ml
+                  (m.track_id IS NULL OR m.ml_version != ? OR m.quick_hash IS NOT t.quick_hash) AS need_ml,
+                  (q.track_id IS NULL OR q.quality_version != ? OR q.quick_hash IS NOT t.quick_hash) AS need_q,
+                  t.format, t.bit_depth, t.bitrate
            FROM tracks t
            LEFT JOIN track_analysis a ON a.track_id=t.id
            LEFT JOIN track_ml m ON m.track_id=t.id
+           LEFT JOIN track_quality q ON q.track_id=t.id
            WHERE t.missing=0 AND t.scan_error IS NULL"""
-    args: list = [ANALYSIS_VERSION, ML_VERSION]
+    args: list = [ANALYSIS_VERSION, ML_VERSION, QUALITY_VERSION]
     if track_ids:
         q += f" AND t.id IN ({','.join('?' * len(track_ids))})"
         args += track_ids
     q += " ORDER BY t.id"
     out = []
-    for tid, path, nd, nm in conn.execute(q, args):
+    for tid, path, nd, nm, nq, fmt, bd, br in conn.execute(q, args):
         dsp = "analysis" in stages and (force or bool(nd))
         ml = use_ml and (force or bool(nm))
-        if dsp or ml:
-            out.append((tid, path, dsp, ml))
+        qa = {"format": fmt, "bit_depth": bd, "bitrate": br} if "quality" in stages and (force or bool(nq)) else None
+        if dsp or ml or qa is not None:
+            out.append((tid, path, dsp, ml, qa))
     return out
 
 
 class AnalysisRunner:
     def __init__(self, track_ids: list[int] | None = None, force: bool = False, workers: int | None = None,
-                 stages: tuple[str, ...] = ("analysis", "ml")):
+                 stages: tuple[str, ...] = ALL_STAGES):
         self.track_ids, self.force, self.stages = track_ids, force, stages
         self.workers = workers or default_workers()
         self.progress = AnalysisProgress(workers=self.workers)
@@ -157,14 +173,15 @@ class AnalysisRunner:
                 running = {}
 
                 def submit(item):
-                    tid, path, dsp, ml = item
-                    for stage, on, ver in (("analysis", dsp, ANALYSIS_VERSION), ("ml", ml, ML_VERSION)):
+                    tid, path, dsp, ml, qa = item
+                    for stage, on, ver in (("analysis", dsp, ANALYSIS_VERSION), ("ml", ml, ML_VERSION),
+                                           ("quality", qa is not None, QUALITY_VERSION)):
                         if on:
                             conn.execute(
                                 "INSERT INTO analysis_status(track_id, stage, status, engine_version, started_at) VALUES (?, ?, 'running', ?, datetime('now'))"
                                 " ON CONFLICT(track_id, stage) DO UPDATE SET status='running', engine_version=excluded.engine_version, started_at=datetime('now'), error=NULL",
                                 (tid, stage, ver))
-                    running[pool.submit(_work, tid, path, dsp, ml)] = tid
+                    running[pool.submit(_work, tid, path, dsp, ml, qa)] = tid
 
                 for _ in range(min(self.workers * 2, len(todo))):
                     submit(next(it))
@@ -177,7 +194,7 @@ class AnalysisRunner:
                         p.done += 1
                         p.current = names.get(tid, "")
                         failed = False
-                        for stage, key in (("analysis", "dsp"), ("ml", "ml")):
+                        for stage, key in (("analysis", "dsp"), ("ml", "ml"), ("quality", "quality")):
                             if key not in out:
                                 continue
                             res, err = out[key]
@@ -186,8 +203,14 @@ class AnalysisRunner:
                                 log.warning("%s failed for %s: %s", stage, names.get(tid), err)
                                 conn.execute("UPDATE analysis_status SET status='error', error=?, finished_at=datetime('now') WHERE track_id=? AND stage=?", (err, tid, stage))
                                 continue
-                            secs.append(res["seconds"])
-                            if stage == "analysis":
+                            if stage != "quality":
+                                secs.append(res["seconds"])
+                            if stage == "quality":
+                                conn.execute(
+                                    f"INSERT OR REPLACE INTO track_quality(track_id, quality_version, quick_hash, {', '.join(Q_COLUMNS)})"
+                                    f" VALUES (?, ?, ?, {', '.join('?' * len(Q_COLUMNS))})",
+                                    (tid, QUALITY_VERSION, hashes.get(tid), *[res.get(c) for c in Q_COLUMNS]))
+                            elif stage == "analysis":
                                 vals = [res.get(c) for c in COLUMNS]
                                 conn.execute(
                                     f"INSERT OR REPLACE INTO track_analysis(track_id, analysis_version, quick_hash, {', '.join(COLUMNS)})"

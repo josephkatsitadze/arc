@@ -11,12 +11,15 @@ LIST_COLUMNS = """
   id, e_title AS title, e_artist AS artist, e_album AS album, e_genre AS genre, e_label AS label,
   e_year AS year, duration, format, sample_rate, bit_depth, bitrate, tag_bpm, tag_key,
   artwork_id, date_added, missing, scan_error, override_count, rel_path, folder_id,
-  bpm, key, energy, drive, bpm_confidence, key_confidence, key_alt, lufs, analysed, analysis_override_count
+  bpm, key, energy, drive, bpm_confidence, key_confidence, key_alt, lufs, analysed, analysis_override_count,
+  quality, quality_confidence
 """
 SORTS = {
     "title": "e_title COLLATE NOCASE", "artist": "e_artist COLLATE NOCASE", "album": "e_album COLLATE NOCASE",
     "genre": "e_genre COLLATE NOCASE", "duration": "duration", "tag_bpm": "tag_bpm", "tag_key": "tag_key",
     "format": "format", "date_added": "date_added", "sample_rate": "sample_rate", "label": "e_label COLLATE NOCASE",
+    "quality": "CASE quality WHEN 'lossy_source' THEN 0 WHEN 'suspect' THEN 1 WHEN 'upsampled' THEN 2 WHEN 'padded' THEN 3 "
+               "WHEN 'inconclusive' THEN 4 WHEN 'lossy' THEN 5 WHEN 'genuine' THEN 6 END",
     "bpm": "bpm", "key": "CAST(key AS INTEGER) {dir} NULLS LAST, key", "energy": "energy", "drive": "drive",
 }
 

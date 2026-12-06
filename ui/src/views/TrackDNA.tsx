@@ -3,6 +3,7 @@ import { api, artworkUrl, audioUrl, CueState, MoodAxis, TrackDetail, TrackDNA as
 import { fmtTime, keyName, pct } from "../format";
 import Timeline, { SECTION_COLORS } from "../components/Timeline";
 import HotCues from "../components/HotCues";
+import { QualityDetail } from "../components/Quality";
 import { Stars, TagEditor } from "../components/UserControls";
 
 export const AXES: [string, string][] = [
@@ -362,6 +363,7 @@ export default function TrackDNA({ trackId, onPick, onBack, backLabel = "Library
             <span>tempo</span><span className={a.tempo_stable ? "" : "warn-t"}>{a.tempo_stable ? "constant" : `drifts ${a.tempo_drift?.toFixed(2)} BPM`}</span>
             <span>key</span><span>{a.key} {a.key_name} · strength {a.key_strength.toFixed(2)}</span>
             <span>2nd profile</span><span>{a.key_alt ? `${a.key_alt} ${a.key_alt_name} (${a.key_agreement})` : "agrees"}</span>
+            <span>lossless check</span><span className="sans"><QualityDetail trackId={track.id} /></span>
             <span>loudness</span><span>{a.lufs.toFixed(1)} LUFS · range {a.lra.toFixed(1)} LU · peak {a.peak_db.toFixed(1)} dBFS</span>
             <span>texture</span><span>{tx?.labels.map((l) => l.label).join(" · ")}</span>
             <span>length</span><span>{fmtTime(a.duration)} · {a.n_bars} bars</span>
