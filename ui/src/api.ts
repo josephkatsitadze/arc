@@ -575,6 +575,7 @@ export interface RbPlaylistTrack { position: number; rb_id: string; track_id: nu
 export interface ExportSource { source: string; kind: string; name: string; count: number | null }
 export interface ExportRecord { id: number; kind: string; source: string; name: string; path: string; tracks: number; created_at: string; exists: boolean; backup_path: string | null }
 export interface ExportResult { id: number; path: string; tracks: number; backup: string | null; missing: string[]; notes?: string[]; cues?: number; grids?: number; hot_cues?: number; auto_cues?: AutoBulk;
+  rekordbox_kept?: { tracks: number; hot: number; memory: number; grids: number }; replaced_pads?: string[]; not_in_rekordbox_import?: number[];
   cue_list?: { track_id: number; title: string; t: number; name: string; bar: number; moved_ms: number }[] }
 export interface UsbVolume { path: string; name: string; filesystem: string | null; filesystem_name: string; removable: boolean | null; internal?: boolean; free?: number; total?: number; status: "ok" | "check" | "problem"; fs_note: string | null; fits?: boolean }
 export interface UsbCheck { source: string; name: string; total_bytes: number; volume: UsbVolume | null; counts: { ok: number; check: number; problem: number };

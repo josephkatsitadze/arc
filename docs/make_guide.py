@@ -193,7 +193,7 @@ def cover(c, doc):
     c.setFont("Arial", 9.5)
     c.setFillColor(colors.HexColor("#8FA6B8"))
     y = 38 * mm
-    for line in ["Local and offline · macOS on Apple Silicon", "Engine 0.5.1 · December 2026 · covers Phases 2–6 and 8",
+    for line in ["Local and offline · macOS on Apple Silicon", "Engine 0.5.2 · December 2026 · covers Phases 2–6 and 8",
                  "Music files are only moved (to the Trash) when you remove a duplicate yourself."]:
         c.drawString(M, y, line)
         y -= 14
@@ -573,7 +573,8 @@ story += [P("A. Import your Rekordbox library (read-only)", "h2"),
           P("B. Export a set as a Rekordbox playlist", "h2"),
           steps(["Under <b>Export playlists</b>, tick one or more sets or crates.",
                  "Choose what to include: <b>our BPM and key</b>; <b>memory cues</b> at each set's mix-out and mix-in "
-                 "points (from the Transition Lab); <b>your hot cues A–H</b> from Track DNA; and <b>our beat grid</b>, off by default and not recommended (see "
+                 "points (from the Transition Lab); <b>your hot cues A–H</b> from Track DNA (with automatic ones for tracks without "
+                 "cues of their own, if you like); and <b>our beat grid</b>, off by default and not recommended (see "
                  "<i>Limits</i>).",
                  "Click <b>Rekordbox XML…</b> and choose where to save. If a file with that name exists, it is renamed "
                  "and kept, not overwritten.",
@@ -583,14 +584,20 @@ story += [P("A. Import your Rekordbox library (read-only)", "h2"),
           steps(["Rekordbox › Preferences › Advanced › Database › <b>rekordbox xml</b>: choose the exported file.",
                  "If the <i>rekordbox xml</i> tree isn't visible in the browser, turn it on under View › Layout.",
                  "Open rekordbox xml › <b>ARC</b>, right-click the playlist and choose <b>Import Playlist</b>.",
-                 "Tracks already in your collection keep their Rekordbox data; new tracks are analysed by Rekordbox as usual.",
-                 "For a track already in your collection, Rekordbox may keep its own hot cues instead of yours. The export "
-                 "notes say how many tracks this applies to; check their pads after importing."]),
+                 "New tracks come in with their cues and are analysed by Rekordbox as usual. Tracks already in your "
+                 "collection are left as they were.",
+                 "To give tracks already in your collection ARC's cues: back up Rekordbox (File › Library › Backup "
+                 "Library), open the playlist under rekordbox xml › ARC, select all its tracks (Cmd-A), right-click and choose "
+                 "<b>Import To Collection</b>. The file also carries each track's own Rekordbox cues, loops and beat grid, "
+                 "so they are kept; ARC's cues go on the pads you don't use in Rekordbox."]),
+          box("Import To Collection replaces a track's cues with the file's. ARC can only keep the Rekordbox cues it knows: "
+              "import your Rekordbox library into ARC (section A) just before exporting, and read the export notes, "
+              "which list any track ARC's import doesn't know. Cue colours come back in Rekordbox's default colour.", "warn"),
           box("Cue points are placed on Rekordbox's own beat grid for every track the Rekordbox import knows, so they "
               "line up with what the players show. Import your Rekordbox library before exporting.", "tip"),
           P("C. M3U8 playlist", "h2"),
           P("Choose one set or crate and click <b>M3U8…</b> for a plain playlist file that most players and DJ software can "
-            "open."),
+            "open. It is only a list of tracks: no cues, BPM or key. Use the Rekordbox XML for those."),
           P("D. Prepare a USB drive", "h2"),
           steps(["Connect the drive and choose it under <b>USB preparation</b> (<b>Refresh</b> if it doesn't appear). "
                  "Choose the set or crate.",

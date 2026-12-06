@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-ENGINE_VERSION = "0.5.1"
+ENGINE_VERSION = "0.5.2"
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("DJINT_PORT", "47815"))
 

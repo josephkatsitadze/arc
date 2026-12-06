@@ -238,7 +238,7 @@ function XmlExport({ sources, dir, onDone }: { sources: ExportSource[]; dir: str
         <h2>Export playlists</h2>
         <div className="actions">
           <button className="btn primary" disabled={busy || !hasTracks(sources, chosen)} onClick={() => go("xml")}>Rekordbox XML…</button>
-          <button className="btn" disabled={busy || chosen.length !== 1 || !hasTracks(sources, chosen)} title={chosen.length !== 1 ? "M3U8 holds one playlist: choose one" : ""} onClick={() => go("m3u8")}>M3U8…</button>
+          <button className="btn" disabled={busy || chosen.length !== 1 || !hasTracks(sources, chosen)} title={chosen.length !== 1 ? "M3U8 holds one playlist: choose one" : "A plain track list: no cues, BPM or key"} onClick={() => go("m3u8")}>M3U8…</button>
         </div>
       </div>
       <SourcePicker sources={sources} chosen={chosen} onChange={setChosen} multi />
@@ -248,7 +248,7 @@ function XmlExport({ sources, dir, onDone }: { sources: ExportSource[]; dir: str
         <label><input type="checkbox" checked={cues} onChange={(e) => setCues(e.target.checked)} /> Memory cues at each set's mix-out / mix-in points
           <span className="faint small"> (from the Transition Lab plans, on Rekordbox's grid where imported)</span></label>
         <label><input type="checkbox" checked={hot} onChange={(e) => setHot(e.target.checked)} /> Your hot cues A–H
-          <span className="faint small"> (set in Track DNA, with their names and colours)</span></label>
+          <span className="faint small"> (set in Track DNA, with their names and colours; the cues, loops and grid you have in Rekordbox are kept too)</span></label>
         <label className="sub"><input type="checkbox" checked={hot && autoC} disabled={!hot} onChange={(e) => setAutoC(e.target.checked)} /> Automatic hot cues for tracks without cues of your own
           <span className="faint small"> (intro, kick in, breakdown, build-up, drop, mix out, outro; from the structure analysis, saved in ARC so you can check and edit them in Track DNA)</span></label>
         <label><input type="checkbox" checked={grid} onChange={(e) => setGrid(e.target.checked)} /> Our beat grid
@@ -266,8 +266,8 @@ function XmlExport({ sources, dir, onDone }: { sources: ExportSource[]; dir: str
           {res.kind === "xml" && (
             <ol className="howto small dim">
               <li>Rekordbox › Preferences › Advanced › Database › rekordbox xml: choose this file. (Show the “rekordbox xml” tree under View › Layout if it's hidden.)</li>
-              <li>In the browser, open rekordbox xml › ARC, right-click the playlist and choose Import Playlist.</li>
-              <li>Tracks already in your collection keep their Rekordbox data. New tracks are analysed by Rekordbox as usual.</li>
+              <li>In the browser, open rekordbox xml › ARC, right-click the playlist and choose Import Playlist. New tracks come in with their cues.</li>
+              <li>Tracks already in your collection keep their Rekordbox data on Import Playlist. To give them ARC's cues: back up Rekordbox (File › Library › Backup Library), open the playlist under rekordbox xml › ARC, select all its tracks (⌘A), right-click › Import To Collection. Their Rekordbox cues, loops and grid are in this file too, so they are kept{res.not_in_rekordbox_import?.length ? `, except for the ${res.not_in_rekordbox_import.length} track(s) ARC's Rekordbox import doesn't know (see above)` : ""}.</li>
             </ol>
           )}
           {res.kind === "xml" && <p className="faint small">Not yet confirmed in Rekordbox on this Mac. Check the first import against a playlist you know before relying on it.</p>}

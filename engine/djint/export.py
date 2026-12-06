@@ -235,6 +235,75 @@ def mix_cues(conn: sqlite3.Connection, ids: list[int], tracks: dict[int, dict]) 
     return cues, notes
 
 
+# ---- what Rekordbox already has for a track -------------------------------------------------------
+# Rekordbox's playlist import ignores tracks already in its collection; "Import To Collection" updates
+# them, and replaces their cues and beat grid with the XML's. So for every track ARC knows from the
+# Rekordbox import, the XML carries Rekordbox's own cues, loops and grid as well, and that update can
+# only add ARC's cues to free pads, never lose yours.
+GRID_TOL_S = 0.002        # a TEMPO segment may drift at most 2 ms from Rekordbox's beats
+
+
+def rb_data(conn: sqlite3.Connection, ids: list[int]) -> dict[int, dict]:
+    """Per track in the Rekordbox import: its cues (all kinds) and its beat grid."""
+    if not ids:
+        return {}
+    qs = ",".join("?" * len(ids))
+    out: dict[int, dict] = {}
+    for r in conn.execute(f"SELECT track_id, MIN(rb_id) AS rb_id FROM rb_tracks WHERE track_id IN ({qs}) GROUP BY track_id", ids):
+        out[r["track_id"]] = {"rb_id": r["rb_id"], "cues": [], "grid": None}
+    by_rb = {v["rb_id"]: k for k, v in out.items()}
+    if not by_rb:
+        return out
+    q2 = ",".join("?" * len(by_rb))
+    for c in conn.execute(f"SELECT rb_id, kind, num, start, end, name, color FROM rb_cues WHERE rb_id IN ({q2}) ORDER BY start", list(by_rb)):
+        out[by_rb[c["rb_id"]]]["cues"].append(dict(c))
+    for g in conn.execute(f"SELECT rb_id, times, beats FROM rb_grids WHERE rb_id IN ({q2})", list(by_rb)):
+        t = np.frombuffer(g["times"], "<f8")
+        if t.size >= 2:
+            out[by_rb[g["rb_id"]]]["grid"] = (t.astype(float), np.frombuffer(g["beats"], "u1").astype(int))
+    return out
+
+
+def tempo_segments(times: np.ndarray, beat_in_bar: np.ndarray, tol: float = GRID_TOL_S) -> list[dict]:
+    """Rekordbox's beats as XML TEMPO entries: a new entry only where the tempo changes, each beat within tol."""
+    # The XML (like Rekordbox itself) holds a tempo to 0.01 BPM, so each segment is checked with its rounded
+    # tempo: over a few hundred beats that rounding alone would otherwise drift by tens of ms.
+    def fits(i: int, j: int) -> str | None:
+        bpm = f"{60.0 / ((times[j] - times[i]) / (j - i)):.2f}"
+        k = np.arange(i, j + 1)
+        ok = np.max(np.abs(times[k] - (round(times[i], 3) + (k - i) * 60.0 / float(bpm)))) <= tol
+        return bpm if ok else None
+
+    out: list[dict] = []
+    n, i = len(times), 0
+    while i < n - 1:
+        j, bpm = i + 1, fits(i, i + 1) or f"{60.0 / (times[i + 1] - times[i]):.2f}"
+        lo, hi = j, n - 1                    # the longest run from beat i that one tempo covers (binary search)
+        if fits(i, hi):
+            j, bpm = hi, fits(i, hi)
+        else:
+            while hi - lo > 1:
+                mid = (lo + hi) // 2
+                if fits(i, mid):
+                    lo = mid
+                else:
+                    hi = mid
+            j, bpm = lo, fits(i, lo) or bpm
+        out.append({"Inizio": f"{times[i]:.3f}", "Bpm": bpm, "Metro": "4/4",
+                    "Battito": str(int(beat_in_bar[i]) if 1 <= int(beat_in_bar[i]) <= 4 else 1)})
+        i = j
+    return out
+
+
+def _mark(el, name: str | None, start: float, num: int, end: float | None = None, color: str | None = None) -> None:
+    a = {"Name": name or "", "Type": "4" if end else "0", "Start": f"{start:.3f}", "Num": str(num)}
+    if end:
+        a["End"] = f"{end:.3f}"
+    if color and re.fullmatch(r"#[0-9a-fA-F]{6}", color):
+        a.update(Red=str(int(color[1:3], 16)), Green=str(int(color[3:5], 16)), Blue=str(int(color[5:7], 16)))
+    ET.SubElement(el, "POSITION_MARK", a)
+
+
 def hot_cue_map(conn: sqlite3.Connection, ids: list[int]) -> dict[int, list[dict]]:
     from . import cues as hc
     return hc.for_tracks(conn, ids)
@@ -256,6 +325,10 @@ def build_xml(conn: sqlite3.Connection, srcs: list[dict], *, bpm_key: bool = Tru
                 for k, v in cm.items():
                     cue_map.setdefault(k, []).extend(v)
     hot = hot_cue_map(conn, list(tracks)) if hot_cues else {}
+    rbd = rb_data(conn, list(tracks))
+    kept = {"tracks": 0, "hot": 0, "memory": 0, "grids": 0}
+    replaced: list[str] = []          # pads where a cue you set in ARC takes the place of Rekordbox's
+    no_colour = 0
     root = ET.Element("DJ_PLAYLISTS", Version="1.0.0")
     ET.SubElement(root, "PRODUCT", Name="ARC", Version=config.ENGINE_VERSION, Company="")
     coll = ET.SubElement(root, "COLLECTION", Entries=str(len(tracks)))
@@ -277,18 +350,41 @@ def build_xml(conn: sqlite3.Connection, srcs: list[dict], *, bpm_key: bool = Tru
             if r["key"]:
                 a["Tonality"] = key_name(r["key"]) or ""
         el = ET.SubElement(coll, "TRACK", a)
+        rb = rbd.get(tid)
+        if rb is not None:
+            kept["tracks"] += 1
+        if rb is not None and rb["grid"] is not None and not grid:
+            for seg in tempo_segments(*rb["grid"]):          # Rekordbox's own grid, unchanged
+                ET.SubElement(el, "TEMPO", seg)
+            kept["grids"] += 1
         if grid and r["bpm"]:
             from .dna import load_bars
             b = load_bars(tid)
             if b is not None and len(b.get("bar_t", [])):
                 ET.SubElement(el, "TEMPO", Inizio=f"{float(b['bar_t'][0]):.3f}", Bpm=f"{r['bpm']:.2f}", Metro="4/4", Battito="1")
                 grids_written += 1
+        rb_cues = rb["cues"] if rb is not None else []
+        rb_mem = [q for q in rb_cues if q["kind"] in ("memory", "loop")]
+        for q in rb_mem:                                      # your memory cues and loops from Rekordbox
+            _mark(el, q["name"], q["start"], -1, q["end"], q["color"])
+            kept["memory"] += 1
+            no_colour += q["color"] is None
         for q in sorted(cue_map.get(tid, []), key=lambda q: q["t"]):
-            ET.SubElement(el, "POSITION_MARK", Name=q["name"], Type="0", Start=f"{q['t']:.3f}", Num="-1")
-        for h in hot.get(tid, []):
-            rgb = h["color"] or "#28e214"
-            ET.SubElement(el, "POSITION_MARK", Name=h["name"] or "", Type="0", Start=f"{h['start']:.3f}", Num=str(h["num"]),
-                          Red=str(int(rgb[1:3], 16)), Green=str(int(rgb[3:5], 16)), Blue=str(int(rgb[5:7], 16)))
+            if not any(abs(m["start"] - q["t"]) < 0.05 for m in rb_mem):   # Rekordbox already has a cue there
+                _mark(el, q["name"], q["t"], -1)
+        rb_pads = {q["num"]: q for q in rb_cues if q["kind"] in ("hot", "hot_loop") and q["num"] is not None and 0 <= q["num"] <= 7}
+        ours = {h["num"]: h for h in hot.get(tid, [])}
+        for num in range(8):
+            h, q = ours.get(num), rb_pads.get(num)
+            if h is not None and (q is None or not h.get("auto")):
+                # your ARC cue; an automatic one never takes a pad you use in Rekordbox
+                if q is not None and abs(q["start"] - h["start"]) > 0.05:
+                    replaced.append(f"“{r['e_title'] or Path(r['path']).stem}” pad {'ABCDEFGH'[num]}")
+                _mark(el, h["name"], h["start"], num, None, h["color"] or "#28e214")
+            elif q is not None:
+                _mark(el, q["name"], q["start"], num, q["end"], q["color"])
+                kept["hot"] += 1
+                no_colour += q["color"] is None
     pl = ET.SubElement(root, "PLAYLISTS")
     top = ET.SubElement(pl, "NODE", Type="0", Name="ROOT", Count="1")
     folder = ET.SubElement(top, "NODE", Type="0", Name="ARC", Count=str(len(srcs)))
@@ -304,16 +400,47 @@ def build_xml(conn: sqlite3.Connection, srcs: list[dict], *, bpm_key: bool = Tru
     if no_rb_grid:
         notes.append(f"{no_rb_grid} track(s) with mix cues are not in the Rekordbox import, so their cues use our grid "
                      "(which can be tens of ms off). Import your Rekordbox library first to put cues on Rekordbox's grid.")
-    if hot:
-        in_rb = sum(1 for k in hot if tracks[k].get("rb_grid_bpm") is not None or tracks[k].get("rb_rating") is not None)
-        if in_rb:
-            notes.append(f"{in_rb} track(s) with your hot cues are already in your Rekordbox collection. Rekordbox may keep "
-                         "its own hot cues for tracks it already has; check them after importing.")
+    notes += rekordbox_notes(conn, tracks, rbd, kept, replaced, no_colour, bool(hot or cue_map))
     return data, {"tracks": len(tracks), "cues": sum(len(v) for v in cue_map.values()), "grids": grids_written,
-                  "hot_cues": sum(len(v) for v in hot.values()),
+                  "hot_cues": sum(len(v) for v in hot.values()), "rekordbox_kept": kept, "replaced_pads": replaced,
+                  "not_in_rekordbox_import": [k for k in tracks if k not in rbd],
                   "missing": missing, "notes": notes,
                   "cue_list": [{"track_id": k, "title": tracks[k]["e_title"], **{x: q[x] for x in ("t", "name", "bar", "moved_ms")}}
                                for k, v in cue_map.items() for q in v]}
+
+
+def rekordbox_notes(conn, tracks: dict, rbd: dict, kept: dict, replaced: list[str], no_colour: int, any_cues: bool) -> list[str]:
+    notes: list[str] = []
+    last = conn.execute("SELECT imported_at, source FROM rb_imports ORDER BY id DESC LIMIT 1").fetchone()
+    missing = len(tracks) - len(rbd)
+    if any_cues:
+        notes.append("Tracks already in your Rekordbox collection only take these cues with Import To Collection: in "
+                     "Rekordbox's rekordbox xml tree, open the playlist, select all its tracks, right-click › Import To "
+                     "Collection. Back up Rekordbox first (File › Library › Backup Library).")
+    if kept["tracks"]:
+        notes.append(f"Kept from your Rekordbox library for {kept['tracks']} track(s): {kept['hot']} hot cue(s) on pads ARC "
+                     f"doesn't use, {kept['memory']} memory cue(s) and loop(s), and {kept['grids']} beat grid(s), so Import To "
+                     "Collection keeps them. "
+                     + (f"From ARC's Rekordbox import of {last['imported_at']}: import again first if you changed cues in "
+                        "Rekordbox since then." if last else ""))
+    if missing:
+        notes.append((f"ARC has no Rekordbox import, so it doesn't know the cues of these {missing} track(s). "
+                      if last is None else
+                      f"{missing} track(s) aren't in ARC's Rekordbox import, so ARC doesn't know their Rekordbox cues. ")
+                     + "If they're in your Rekordbox collection, Import To Collection would replace their cues and grid "
+                     "with this file's: import your Rekordbox library into ARC first (Rekordbox & USB › Import from "
+                     "Rekordbox), then export again.")
+    no_grid = kept["tracks"] - kept["grids"]
+    if no_grid and kept["tracks"]:
+        notes.append(f"{no_grid} track(s) in the Rekordbox import have no beat grid ARC could read, so this file has none for "
+                     "them: Import To Collection may leave Rekordbox to analyse their grid again.")
+    if replaced:
+        notes.append(f"Your ARC cue replaces the Rekordbox cue on {len(replaced)} pad(s): " + ", ".join(replaced[:8])
+                     + ("…" if len(replaced) > 8 else "") + ".")
+    if no_colour:
+        notes.append(f"{no_colour} Rekordbox cue(s) come back in Rekordbox's default colour: ARC can't read cue colours from "
+                     "Rekordbox's database (an import from a rekordbox.xml export keeps them).")
+    return notes
 
 
 def export_xml(conn: sqlite3.Connection, source_ids: list[str], path: str | None = None, *, bpm_key: bool = True,

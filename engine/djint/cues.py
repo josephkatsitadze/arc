@@ -129,6 +129,14 @@ def delete_cue(conn: sqlite3.Connection, tid: int, num: int) -> dict:
     return state(conn, tid)
 
 
+def rb_hot(conn: sqlite3.Connection, tid: int) -> list[dict]:
+    """The track's hot cues (and hot loops) in the Rekordbox import: they count as your own cues."""
+    return [dict(r) for r in conn.execute(
+        "SELECT q.num, q.start, q.end, q.name, q.kind FROM rb_cues q JOIN rb_tracks r ON r.rb_id=q.rb_id "
+        "WHERE r.track_id=? AND q.kind IN ('hot','hot_loop') AND q.num BETWEEN 0 AND 7 "
+        "AND r.rb_id=(SELECT rb_id FROM rb_tracks WHERE track_id=? LIMIT 1) ORDER BY q.num", (tid, tid))]
+
+
 def from_rekordbox(conn: sqlite3.Connection, tid: int, replace: bool = False) -> dict:
     """Copy the hot cues from the Rekordbox import into the editor (loops come in as their start point)."""
     st = state(conn, tid)
@@ -283,6 +291,9 @@ def auto_place(conn: sqlite3.Connection, tid: int, mode: str = "fill") -> dict:
     if mode == "redo":
         conn.execute("DELETE FROM hot_cues WHERE track_id=? AND auto=1", (tid,))
     have = [dict(r) for r in conn.execute("SELECT num, start FROM hot_cues WHERE track_id=?", (tid,))]
+    # pads you use in Rekordbox stay yours: the export keeps those cues, so automatic ones never take their place
+    rb = rb_hot(conn, tid)
+    have += [{"num": q["num"], "start": q["start"]} for q in rb]
     free = [n for n in range(8) if n not in {h["num"] for h in have}]
     gr = grid(conn, tid)
     dur = _duration(conn, tid)
@@ -299,8 +310,12 @@ def auto_place(conn: sqlite3.Connection, tid: int, mode: str = "fill") -> dict:
         conn.execute("INSERT INTO hot_cues(track_id, num, start, name, color, grid, auto, note) VALUES (?,?,?,?,?,?,1,?)",
                      (tid, num, c["start"], c["name"], c["color"], gr["source"], c["note"]))
     out = state(conn, tid)
-    out.update(placed=len(todo), skipped=len(plan["cues"]) - len(todo), warnings=plan["warnings"],
-               method=plan["method"])
+    warnings = list(plan["warnings"])
+    if rb:
+        warnings.append(f"Pads {', '.join(PADS[q['num']] for q in rb)} hold your Rekordbox cues, so they were left free; "
+                        "the Rekordbox export keeps those cues.")
+    out.update(placed=len(todo), skipped=len(plan["cues"]) - len(todo), warnings=warnings,
+               method=plan["method"], rekordbox_pads=[q["num"] for q in rb])
     return out
 
 
@@ -311,7 +326,8 @@ def auto_bulk(conn: sqlite3.Connection, ids: list[int] | None = None, mode: str 
         ids = [r[0] for r in conn.execute("SELECT DISTINCT track_id FROM track_segments ORDER BY track_id")]
     done = placed = had = not_analysed = 0
     for tid in ids:
-        if only_without_cues and conn.execute("SELECT 1 FROM hot_cues WHERE track_id=? AND auto=0 LIMIT 1", (tid,)).fetchone():
+        if only_without_cues and (conn.execute("SELECT 1 FROM hot_cues WHERE track_id=? AND auto=0 LIMIT 1", (tid,)).fetchone()
+                                  or rb_hot(conn, tid)):       # your cues in ARC or in Rekordbox
             had += 1
             continue
         try:
@@ -329,6 +345,6 @@ def for_tracks(conn: sqlite3.Connection, ids: list[int]) -> dict[int, list[dict]
         return {}
     qs = ",".join("?" * len(ids))
     out: dict[int, list[dict]] = {}
-    for r in conn.execute(f"SELECT track_id, num, start, name, color FROM hot_cues WHERE track_id IN ({qs}) ORDER BY num", ids):
+    for r in conn.execute(f"SELECT track_id, num, start, name, color, auto FROM hot_cues WHERE track_id IN ({qs}) ORDER BY num", ids):
         out.setdefault(r["track_id"], []).append(dict(r))
     return out

@@ -1,6 +1,6 @@
 [project]
 name = "djint"
-version = "0.5.1"
+version = "0.5.2"
 description = "ARC analysis engine (local, offline)"
 license = "AGPL-3.0-only"
 requires-python = ">=3.12,<3.13"
