@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, artworkUrl, Crate, TrashEntry, DupReview, DupReviewGroup, DupTrack, RemovePlan, RemoveResult, ExplorerQuery, ExplorerResult, ExplorerTrack, Facets, MapPoint, NearDupGroup, Overlooked, Range, Tag } from "../api";
+import { api, artworkUrl, Crate, TrashEntry, DupReview, DupReviewGroup, DupTrack, RemovePlan, RemoveResult, ExplorerQuery, ExplorerResult, ExplorerTrack, Facets, NearDupGroup, Overlooked, Range, Tag } from "../api";
 import { fmtTime, keyName } from "../format";
 import { TagChip, TagEditor } from "../components/UserControls";
-import { NowPlaying, PlayButton, PlayCell, player } from "../components/Player";
+import { NowPlaying, PlayButton, PlayCell } from "../components/Player";
 import { AXES } from "./TrackDNA";
 import { QualityBadge } from "../components/Quality";
-import { C, CATEGORIES } from "../theme";
 
-export type Tab = "find" | "map" | "overlooked" | "duplicates";
+export type Tab = "find" | "overlooked" | "duplicates";
 const VOCALS = ["instrumental", "vocal samples", "full vocals"];
 const SORTS: [string, string][] = [
   ["similarity", "similarity"], ["energy", "energy"], ["drive", "drive"], ["bpm", "BPM"], ["date_added", "recently added"],
@@ -187,11 +186,11 @@ export default function Explorer({ active = true, rev, onOpenDna, seed, onSeedUs
       <div className="ex-top">
         <div>
           <h1 className="page-title tight">Explorer</h1>
-          <p className="page-sub">Find tracks by feel, see your library as a map, and clean up duplicates.</p>
+          <p className="page-sub">Find tracks by feel, rediscover overlooked ones, and clean up duplicates.</p>
         </div>
         <div className="tabs">
-          {(["find", "map", "overlooked", "duplicates"] as Tab[]).map((t) => (
-            <button key={t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>{{ find: "Find", map: "Map", overlooked: "Overlooked", duplicates: "Duplicates" }[t]}</button>
+          {(["find", "overlooked", "duplicates"] as Tab[]).map((t) => (
+            <button key={t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>{{ find: "Find", overlooked: "Overlooked", duplicates: "Duplicates" }[t]}</button>
           ))}
         </div>
         {facets && facets.with_models < facets.library && (
@@ -307,7 +306,6 @@ export default function Explorer({ active = true, rev, onOpenDna, seed, onSeedUs
             </section>
           </>
         )}
-        {tab === "map" && <LibraryMap query={q} matches={res?.tracks} onOpenDna={onOpenDna} onSimilar={findSimilar} />}
         {tab === "overlooked" && <OverlookedView rev={userRev} onOpenDna={onOpenDna} onSimilar={findSimilar} />}
         {tab === "duplicates" && <DuplicatesView onOpenDna={onOpenDna} onChanged={onChanged} />}
       </div>
@@ -372,127 +370,6 @@ function Results({ rows, tags, sel, setSel, onOpenDna, onSimilar, showSim }: { r
         </div>
       ))}
     </div>
-  );
-}
-
-const COLOR_BY: [string, string][] = [["energy", "energy"], ["drive", "drive"], ["style", "style"], ["vocal", "vocals"], ...AXES.map(([id, l]) => [`mood:${id}`, l.toLowerCase()] as [string, string])];
-const PALETTE = CATEGORIES;
-
-function ramp(v: number) {
-  const t = Math.max(0, Math.min(1, (v - 1) / 9));
-  const a = [34, 84, 118], b = [221, 255, 85];   // low: deep blue, high: Isotonic Water lime
-  return `rgb(${a.map((x, i) => Math.round(x + (b[i] - x) * t)).join(",")})`;
-}
-
-function LibraryMap({ query, matches, onOpenDna, onSimilar }: { query: ExplorerQuery; matches?: ExplorerTrack[]; onOpenDna: (id: number) => void; onSimilar: (id: number) => void }) {
-  const [pts, setPts] = useState<MapPoint[] | null>(null);
-  const [msg, setMsg] = useState<string | null>(null);
-  const [basis, setBasis] = useState("");
-  const [missing, setMissing] = useState(0);
-  const [colorBy, setColorBy] = useState("energy");
-  const [hover, setHover] = useState<MapPoint | null>(null);
-  const [view, setView] = useState({ k: 1, x: 0, y: 0 });
-  const [busy, setBusy] = useState(false);
-  const wrap = useRef<HTMLDivElement>(null);
-  const cv = useRef<HTMLCanvasElement>(null);
-  const [size, setSize] = useState({ w: 800, h: 600 });
-  const drag = useRef<{ x: number; y: number; vx: number; vy: number; moved: boolean } | null>(null);
-  const filtered = Object.keys(query).some((k) => !["sort", "desc", "limit", "weights"].includes(k));
-  const matchSet = useMemo(() => (filtered && matches ? new Set(matches.map((m) => m.id)) : null), [filtered, matches]);
-
-  const load = (recompute = false) => {
-    setBusy(true);
-    api.libraryMap(recompute).then((r) => { setPts(r.points); setMsg(r.message ?? null); setBasis(r.basis ?? ""); setMissing(r.missing ?? 0); }).catch((e) => setMsg(e.message)).finally(() => setBusy(false));
-  };
-  useEffect(() => load(), []);
-  useEffect(() => {
-    if (!wrap.current) return;
-    const ro = new ResizeObserver(([e]) => e.contentRect.width > 0 && setSize({ w: Math.floor(e.contentRect.width), h: Math.max(420, Math.floor(e.contentRect.height)) }));
-    ro.observe(wrap.current);
-    return () => ro.disconnect();
-  }, []);
-
-  const styles = useMemo(() => {
-    const c = new Map<string, number>();
-    pts?.forEach((p) => p.style && c.set(p.style, (c.get(p.style) ?? 0) + 1));
-    return [...c.entries()].sort((a, b) => b[1] - a[1]).slice(0, 9).map(([s]) => s);
-  }, [pts]);
-  const color = useCallback((p: MapPoint) => {
-    if (colorBy === "style") { const i = styles.indexOf(p.style ?? ""); return i >= 0 ? PALETTE[i] : "#3d6078"; }
-    if (colorBy === "vocal") return p.vocal === "full vocals" ? C.lime : p.vocal === "vocal samples" ? C.sky : "#3d6078";
-    const v = colorBy.startsWith("mood:") ? p.moods[colorBy.slice(5)] : (p as unknown as Record<string, number | null>)[colorBy];
-    return v == null ? "#1a4c68" : ramp(v);
-  }, [colorBy, styles]);
-
-  const P = useCallback((p: MapPoint) => {
-    const pad = 24;
-    return [pad + (p.x * (size.w - 2 * pad) - size.w / 2) * view.k + size.w / 2 + view.x, pad + (p.y * (size.h - 2 * pad) - size.h / 2) * view.k + size.h / 2 + view.y];
-  }, [size, view]);
-
-  useEffect(() => {
-    const c = cv.current;
-    if (!c || !pts) return;
-    const dpr = window.devicePixelRatio || 1;
-    c.width = size.w * dpr; c.height = size.h * dpr;
-    const g = c.getContext("2d")!;
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.clearRect(0, 0, size.w, size.h);
-    const r = Math.max(2.2, Math.min(6, 2.6 * Math.sqrt(view.k)));
-    for (const pass of [0, 1]) {
-      for (const p of pts) {
-        const m = !matchSet || matchSet.has(p.id);
-        if ((pass === 0) === m) continue;
-        const [x, y] = P(p);
-        g.globalAlpha = m ? 0.9 : 0.12;
-        g.fillStyle = color(p);
-        g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
-      }
-    }
-    g.globalAlpha = 1;
-    if (hover) { const [x, y] = P(hover); g.strokeStyle = "#fff"; g.lineWidth = 1.5; g.beginPath(); g.arc(x, y, r + 3, 0, Math.PI * 2); g.stroke(); }
-  }, [pts, size, view, color, matchSet, hover, P]);
-
-  const nearest = (mx: number, my: number) => {
-    let best: MapPoint | null = null, bd = 100;
-    for (const p of pts ?? []) { const [x, y] = P(p); const d = (x - mx) ** 2 + (y - my) ** 2; if (d < bd) { bd = d; best = p; } }
-    return best;
-  };
-
-  return (
-    <section className="ex-map">
-      <div className="ex-bar">
-        <span className="dim small">colour by</span>
-        <select value={colorBy} onChange={(e) => setColorBy(e.target.value)}>{COLOR_BY.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
-        {matchSet && <span className="qchip">{matchSet.size} match the Find filters</span>}
-        <span className="grow" />
-        <button className="link small" onClick={() => setView({ k: 1, x: 0, y: 0 })}>reset view</button>
-        {missing > 0 && !busy && <span className="faint small">{missing} newly analysed track{missing > 1 ? "s" : ""} not on the map yet</span>}
-        <button className="link small" disabled={busy} onClick={() => load(true)}>{busy ? "computing…" : "recompute"}</button>
-      </div>
-      {colorBy === "style" && <div className="maplegend small">{styles.map((s, i) => <span key={s}><i style={{ background: PALETTE[i] }} />{s}</span>)}<span><i style={{ background: "#55524c" }} />other</span></div>}
-      <div className="map-wrap" ref={wrap}>
-        {msg && <p className="faint pad">{msg}</p>}
-        {!pts && !msg && <p className="faint pad">Projecting the library…</p>}
-        <canvas ref={cv} style={{ width: size.w, height: size.h }}
-          onWheel={(e) => { const f = Math.exp(-e.deltaY * 0.0015); const rect = e.currentTarget.getBoundingClientRect(); const mx = e.clientX - rect.left - size.w / 2, my = e.clientY - rect.top - size.h / 2;
-            setView((v) => { const k = Math.max(0.6, Math.min(30, v.k * f)); const s = k / v.k; return { k, x: mx - (mx - v.x) * s, y: my - (my - v.y) * s }; }); }}
-          onMouseDown={(e) => { drag.current = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false }; }}
-          onMouseMove={(e) => {
-            const d = drag.current;
-            if (d) { const dx = e.clientX - d.x, dy = e.clientY - d.y; if (Math.abs(dx) + Math.abs(dy) > 3) d.moved = true; if (d.moved) { setView((v) => ({ ...v, x: d.vx + dx, y: d.vy + dy })); return; } }
-            setHover(nearest(e.nativeEvent.offsetX, e.nativeEvent.offsetY));
-          }}
-          onMouseUp={(e) => { const d = drag.current; drag.current = null; if (d && !d.moved) { const p = nearest(e.nativeEvent.offsetX, e.nativeEvent.offsetY); if (p) { if (e.shiftKey) player.toggle(p); else (e.altKey ? onSimilar : onOpenDna)(p.id); } } }}
-          onMouseLeave={() => { drag.current = null; setHover(null); }} />
-        {hover && (() => { const [x, y] = P(hover); return (
-          <div className="map-tip" style={{ left: Math.min(x + 12, size.w - 240), top: Math.min(y + 12, size.h - 90) }}>
-            <div className="strong">{hover.title}</div><div className="dim">{hover.artist}</div>
-            <div className="mono small">{hover.bpm?.toFixed(1)} · {hover.key} · E{hover.energy?.toFixed(1)} D{hover.drive?.toFixed(1)}</div>
-            <div className="small dim">{hover.style}{hover.vocal ? ` · ${hover.vocal}` : ""}</div>
-          </div>); })()}
-      </div>
-      <p className="faint small">{basis} Scroll to zoom, drag to pan, click a track to open its DNA, ⇧-click to listen, ⌥-click to find similar.</p>
-    </section>
   );
 }
 

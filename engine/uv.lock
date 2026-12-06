@@ -177,10 +177,8 @@ analysis = [
     { name = "essentia-tensorflow" },
     { name = "librosa" },
     { name = "numpy" },
-    { name = "scikit-learn" },
     { name = "scipy" },
     { name = "soundfile" },
-    { name = "umap-learn" },
 ]
 
 [package.dev-dependencies]
@@ -198,10 +196,8 @@ requires-dist = [
     { name = "numpy", marker = "extra == 'analysis'" },
     { name = "pillow", specifier = ">=10.0" },
     { name = "pyrekordbox", specifier = ">=0.5.0" },
-    { name = "scikit-learn", marker = "extra == 'analysis'" },
     { name = "scipy", marker = "extra == 'analysis'" },
     { name = "soundfile", marker = "extra == 'analysis'" },
-    { name = "umap-learn", marker = "extra == 'analysis'" },
     { name = "uvicorn", specifier = ">=0.30" },
 ]
 provides-extras = ["analysis"]
@@ -587,23 +583,6 @@ wheels = [
 ]
 
 [[package]]
-name = "pynndescent"
-version = "0.8.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "joblib" },
-    { name = "llvmlite" },
-    { name = "numba" },
-    { name = "numpy" },
-    { name = "scikit-learn" },
-    { name = "scipy" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/9c/a8/33322cd7e8515db5b170139fbffe40fb648f9bc1bcbbf8d89e991e50d60c/pynndescent-0.8.0.tar.gz", hash = "sha256:1b14a80c4c02b4d737cf72bcd08a518d474d870507230af6cfa875589ac1970f", size = 3175035, upload-time = "2026-12-01T00:06:39.144Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/d6/ad/d4b7a9f97a790581b1f0b299279442d8ff83792beb36cfc22043005130df/pynndescent-0.8.0-py3-none-any.whl", hash = "sha256:a6333b8c4bea053c8ee5aee20f7b54f3f0e99b1e81b86c6f65c31c6638f39a74", size = 157136, upload-time = "2026-12-01T00:06:37.636Z" },
-]
-
-[[package]]
 name = "pyrekordbox"
 version = "0.5.0"
 source = { registry = "https://pypi.org/simple" }
@@ -840,18 +819,6 @@ wheels = [
 ]
 
 [[package]]
-name = "tqdm"
-version = "4.70.1"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "colorama", marker = "sys_platform == 'win32'" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/0d/ea/b2a5bd54b28a324dae8211928b2d730b6547500342c7e6c6dea08bd0a485/tqdm-4.70.1.tar.gz", hash = "sha256:cefd0eca11b2a37a3aee776544d4f4ae913f02688135b5556b8788dfa474afc4", size = 171846, upload-time = "2026-09-11T07:25:16.601Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/a7/03/921a3d3c75785aca9ebfbfcabfbc3a1be12e2ab5265deb026d55a5a3f83e/tqdm-4.70.1-py3-none-any.whl", hash = "sha256:c293e525e6fef9c20e8728fd4612df02a0aa31bb5fe91ecd93e123b1b7bffa73", size = 80199, upload-time = "2026-09-11T07:25:14.599Z" },
-]
-
-[[package]]
 name = "typing-extensions"
 version = "4.16.0"
 source = { registry = "https://pypi.org/simple" }
@@ -879,23 +846,6 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/7a/29/6a1391d31cd00ff9e927215a224a880e1e84e826b64ba80a499e51c074d8/tzdata-2026.6.tar.gz", hash = "sha256:85d2cd9c09f81f0bb29db27759fc83af4f1e620efb814f8c5bf8b4cc4feece6d", size = 201017, upload-time = "2026-10-28T09:57:09.137Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/0a/66/9a06c2227fedfd4919f0eaaa8b94377d9730882a7e4f95823c9a331ab5e1/tzdata-2026.6-py2.py3-none-any.whl", hash = "sha256:0a10eec6e13ef16b627fabed9a5f2ba61a62b1c67f327305f4e7e412a70b4aec", size = 348210, upload-time = "2026-10-28T09:57:07.276Z" },
-]
-
-[[package]]
-name = "umap-learn"
-version = "0.6.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "numba" },
-    { name = "numpy" },
-    { name = "pynndescent" },
-    { name = "scikit-learn" },
-    { name = "scipy" },
-    { name = "tqdm" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/93/61/01c1de38a5e3b19e59afd845ca33a83bf8fe0282f250ef976b06ad153f4c/umap_learn-0.6.0.tar.gz", hash = "sha256:2f56945fdf8470efc12dc79c91d8a091a33d1e03ea3251d76e019da8e3617c38", size = 141068, upload-time = "2026-11-10T13:28:28.981Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/c8/8b/1f0f17e6515c70940974e5ca962fffdc2ea9da0093344611f9841145e6cb/umap_learn-0.6.0-py3-none-any.whl", hash = "sha256:31f0f6ab31e95463a33404b5228921d24f4314f1607c9db405446ab0fad23663", size = 136975, upload-time = "2026-11-10T13:28:27.411Z" },
 ]
 
 [[package]]

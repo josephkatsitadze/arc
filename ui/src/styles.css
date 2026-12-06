@@ -432,13 +432,6 @@ nav { display: flex; flex-direction: column; padding: 0 8px; gap: 1px; }
 .ex-title .ell, .ell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .why { font-size: 10.5px; }
 .rowact { display: flex; gap: 8px; justify-content: flex-end; align-items: center; }
-.ex-map { flex: 1; min-width: 0; display: flex; flex-direction: column; padding-bottom: 16px; }
-.map-wrap { flex: 1; position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 5px; overflow: hidden; min-height: 420px; }
-.map-wrap canvas { display: block; cursor: crosshair; }
-.map-wrap .pad { position: absolute; left: 16px; top: 8px; }
-.map-tip { position: absolute; pointer-events: none; background: rgba(0,34,51,0.97); border: 1px solid var(--line-2); border-radius: 4px; padding: 6px 9px; width: 228px; }
-.maplegend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 6px; color: var(--dim); }
-.maplegend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
 .ogroup { margin-bottom: 26px; }
 .ogroup h3 { font: 600 14px var(--display); margin: 0 0 2px; }
 .ogroup > p { margin: 0 0 8px; }

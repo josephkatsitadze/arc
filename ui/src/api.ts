@@ -179,10 +179,6 @@ export interface Facets {
   bpm_range: [number, number] | null; duration_range: [number, number] | null;
   library: number; with_models: number; with_mood: number;
 }
-export interface MapPoint {
-  id: number; x: number; y: number; title: string | null; artist: string | null; bpm: number | null; key: string | null;
-  energy: number | null; drive: number | null; style: string | null; vocal: string | null; moods: Record<string, number>; artwork_id: number | null;
-}
 export interface BriefTrack {
   id: number; title: string | null; artist: string | null; bpm: number | null; key: string | null; energy: number | null;
   drive: number | null; artwork_id: number | null; style_primary: string | null; vocal_class: string | null;
@@ -481,7 +477,6 @@ export const api = {
   // Phase 4
   explore: (query: ExplorerQuery) => req<ExplorerResult>("/explorer/query", { method: "POST", body: JSON.stringify({ query }) }),
   facets: () => req<Facets>("/explorer/facets"),
-  libraryMap: (recompute = false) => req<{ points: MapPoint[]; basis?: string; message?: string; missing?: number }>("/explorer/map" + (recompute ? "?recompute=true" : "")),
   overlooked: () => req<Overlooked>("/explorer/overlooked"),
   nearDuplicates: () => req<{ count: number; groups: NearDupGroup[] }>("/explorer/near-duplicates"),
   models: () => req<{ available: boolean; missing: string[]; dir: string; source: string; licence: string }>("/models"),

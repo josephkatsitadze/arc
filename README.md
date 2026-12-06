@@ -5,7 +5,7 @@ A local, offline macOS app that analyses a DJ library and helps build DJ sets. B
 **Status:** Phase 8 (the last) in progress. Phase 7, the Set Critic, was removed from the plan. Working now:
 - the library foundation (Phase 2);
 - audio analysis and Track DNA (Phase 3);
-- the Explorer, with mood and vocal detection, similarity, tags, crates, ratings, a library map and overlooked tracks (Phase 4);
+- the Explorer, with mood and vocal detection, similarity, tags, crates, ratings and overlooked tracks (Phase 4);
 - the Set Architect: set briefs, a spine of target curves, explained track recommendations and peak/valley analysis (Phase 5);
 - the Transition Lab: every transition scored and explained, adjustable mix points, and a rendered audio preview of the real files (Phase 6);
 - Rekordbox & USB (was Export): read-only Rekordbox import, Rekordbox XML and M3U8 export, USB preparation, backups with restore and automatic recovery (Phase 8).
@@ -46,7 +46,7 @@ cd ../ui && npm install                             # UI + Tauri CLI
 
 `models download` fetches the Essentia models from essentia.upf.edu (one-time, about 34 MB) into `~/Library/Application Support/DJ Intelligence/models/`. Each file is checked against a pinned SHA-256 before it is installed. Only the model files are requested; nothing about your library is sent. After that everything runs offline.
 
-Without the models, BPM, key, loudness, structure, energy and drive still work. Mood, vocals, style, sound similarity and the map need the models.
+Without the models, BPM, key, loudness, structure, energy and drive still work. Mood, vocals, style and sound similarity need the models.
 
 ## Run
 
@@ -151,7 +151,6 @@ Measured on this M2 Max with `~/Music/DJ Library` (1,045 files, 41 GB): first fu
 - **Tags, crates and ratings** are stored only in this app:
   - Tags can be added to one or many tracks.
   - Crates are manual, or smart (a saved filter).
-- **Library map:** a 2-D projection (UMAP) of sound, mood, groove and energy. Nearby tracks share character. You can colour it by energy, drive, style, vocals or any mood axis; click a track to open its DNA, or ⌥-click to find similar tracks.
 - **Overlooked tracks:** tracks you have never opened, rated, tagged or crated here, in three groups:
   - tracks that sound like your favourites;
   - tracks added longest ago;
@@ -204,6 +203,6 @@ Phase 3 adds:
 - **Essentia and essentia-tensorflow (AGPL-3.0)**;
 - librosa (ISC), NumPy and SciPy (BSD), soundfile (BSD).
 
-Phase 4 adds scikit-learn (BSD) and umap-learn (BSD).
+Phase 4 needs no extra libraries (the library map that used scikit-learn and umap-learn was removed in December 2026).
 
 The **pretrained models (MTG, CC BY-NC-SA 4.0)** are for personal, non-commercial use. See the licensing section of the architecture document before ever distributing the app.

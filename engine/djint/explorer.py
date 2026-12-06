@@ -1,4 +1,4 @@
-"""Library intelligence: combined filters, explained similarity, library map, overlooked tracks,
+"""Library intelligence: combined filters, explained similarity, overlooked tracks,
 near-duplicates. Works on an in-memory index of the whole library (rebuilt when the data changes;
 about half a second for 1,000 tracks), so every filter can be combined freely.
 """
@@ -48,7 +48,6 @@ class Index:
 
 
 _lock = threading.Lock()
-_map_lock = threading.Lock()
 _index: Index | None = None
 
 
@@ -375,80 +374,6 @@ def facets(conn: sqlite3.Connection) -> dict:
         "library": len(ix.rows), "with_models": int(ix.has_emb.sum()),
         "with_mood": int((~np.isnan(ix.moods).all(1)).sum()),
     }
-
-
-# ------------------------------------------------------------------------- map ---
-def _umap_xy(X: np.ndarray) -> np.ndarray:
-    """Runs in a separate process: UMAP's numba parallel layer is not thread-safe, and a crash
-    there must not take the engine down."""
-    import warnings
-    warnings.filterwarnings("ignore")
-    import umap
-    return umap.UMAP(n_neighbors=15, min_dist=0.15, random_state=42, compatibility_layout=True).fit_transform(X)
-
-
-def library_map(conn: sqlite3.Connection, recompute: bool = False) -> dict:
-    """2-D map of the library: UMAP over sound embedding (PCA-reduced), mood axes, groove,
-    energy and drive. Nearby points share musical DNA; the axes themselves have no meaning."""
-    ix = index(conn)
-    key = "library_map"
-    sig = json.dumps([int(ix.has_emb.sum()), int((~np.isnan(ix.moods).all(1)).sum()), len(ix.rows)])
-
-    eligible = int((ix.has_emb & ~np.isnan(ix.moods).all(1)).sum())
-
-    def cached(allow_stale: bool):
-        row = conn.execute("SELECT data FROM calibration WHERE name=?", (key,)).fetchone()
-        if row:
-            d = json.loads(row[0])
-            # While analysis is adding tracks the signature changes constantly; recomputing on every
-            # visit would leave the map blank. Serve the last map until the library grew by >10 %
-            # and say how many tracks are missing from it.
-            if d.get("sig") == sig or (allow_stale and len(d["ids"]) >= 0.9 * eligible):
-                return _map_payload(ix, d, eligible)
-        return None
-
-    if not recompute and (hit := cached(True)):
-        return hit
-    with _map_lock:  # one computation at a time; a second request gets the fresh result
-        if not recompute and (hit := cached(True)) is not None:
-            return hit
-        ok = ix.has_emb & ~np.isnan(ix.moods).all(1)
-        idx = np.where(ok)[0]
-        if len(idx) < 20:
-            return {"points": [], "message": "The map needs at least 20 tracks with model analysis."}
-        from sklearn.decomposition import PCA
-        E = PCA(n_components=min(24, len(idx) - 1), random_state=0).fit_transform(ix.emb[idx])
-        E /= E[:, :1].std() + 1e-9
-        with np.errstate(all="ignore"):
-            M = np.nan_to_num((ix.moods[idx] - np.nanmean(ix.moods[idx], 0)) / (np.nanstd(ix.moods[idx], 0) + 1e-9))
-        G = np.nan_to_num((ix.groove[idx] - 0.5) / 0.29)
-        ED = np.array([[r["energy"] or 5.5, r["drive"] or 5.5] for r in (ix.rows[i] for i in idx)])
-        ED = (ED - 5.5) / 2.6
-        X = np.hstack([E * 1.0, M * 0.6, G * 0.5, ED * 0.8]).astype(np.float32)
-        import multiprocessing as mp
-        from concurrent.futures import ProcessPoolExecutor
-        with ProcessPoolExecutor(max_workers=1, mp_context=mp.get_context("spawn")) as pool:
-            xy = pool.submit(_umap_xy, X).result(timeout=600)
-        xy = (xy - xy.min(0)) / (xy.max(0) - xy.min(0) + 1e-9)
-        d = {"sig": sig, "ids": ix.ids[idx].tolist(), "xy": np.round(xy, 4).tolist()}
-        conn.execute("INSERT INTO calibration(name, data) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET data=excluded.data",
-                     (key, json.dumps(d)))
-        conn.commit()
-        return _map_payload(ix, d, eligible)
-
-
-def _map_payload(ix: Index, d: dict, eligible: int) -> dict:
-    pts = []
-    for tid, (x, y) in zip(d["ids"], d["xy"]):
-        i = ix.pos.get(tid)
-        if i is None:
-            continue
-        r = ix.rows[i]
-        pts.append({"id": tid, "x": x, "y": y, "title": r["title"], "artist": r["artist"], "bpm": r["bpm"],
-                    "key": r["key"], "energy": r["energy"], "drive": r["drive"], "style": r["style_primary"],
-                    "vocal": r["vocal_class"], "moods": r["moods"], "artwork_id": r["artwork_id"]})
-    return {"points": pts, "missing": max(0, eligible - len(pts)), "basis": "UMAP projection of sound embedding (PCA 24), 13 mood axes, groove and "
-                                    "energy/drive. Closeness is meaningful; the x and y directions are not."}
 
 
 # ------------------------------------------------------------------- overlooked ---

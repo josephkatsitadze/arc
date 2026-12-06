@@ -280,12 +280,6 @@ def explorer_facets():
         return explorer.facets(c)
 
 
-@app.get("/explorer/map")
-def explorer_map(recompute: bool = False):
-    with db.session() as c:
-        return explorer.library_map(c, recompute)
-
-
 @app.get("/explorer/overlooked")
 def explorer_overlooked(limit: int = 60):
     with db.session() as c:

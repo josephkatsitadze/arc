@@ -228,7 +228,7 @@ toc = [("", "The app in one page", "what it does, the seven screens, the rules i
        ("1", "Overview", "add music folders, scan, analyse, check library health"),
        ("2", "Library", "browse, search and correct tags"),
        ("3", "Track DNA", "everything measured about one track, and how to correct it"),
-       ("4", "Explorer", "filters, similar tracks, the map, overlooked tracks, tags and crates"),
+       ("4", "Explorer", "filters, similar tracks, overlooked tracks, tags and crates"),
        ("5", "Set Architect", "a brief, a spine of target curves, explained recommendations"),
        ("6", "Transition Lab", "every transition scored, mix points, a rendered audio preview"),
        ("7", "Rekordbox & USB", "Rekordbox import, Rekordbox XML, M3U8, USB preparation, backups"),
@@ -281,8 +281,8 @@ story += [PageBreak(), P("GETTING STARTED", "eyebrow"), P("Install and start", "
                 "cd ../ui && npm install                             # the app window"]),
           P("The models come from the Essentia project (essentia.upf.edu) and are checked against fixed checksums before "
             "they're installed. Only the model files are requested; nothing about your library is sent. Without them, "
-            "BPM, key, loudness, structure, energy and drive still work, but mood, vocals, style, similarity and the "
-            "map don't."),
+            "BPM, key, loudness, structure, energy and drive still work, but mood, vocals, style and similarity "
+            "don't."),
           P("Starting the app", "h2"),
           *bullets(["<b>Built app:</b> open <i>ARC.app</i> (in <font face='Courier'>ui/src-tauri/target/release/bundle/macos/</font>). "
                     "To rebuild it after an update: <font face='Courier'>cd dj-intelligence/ui &amp;&amp; npx tauri build</font>.",
@@ -408,7 +408,7 @@ story += [P("What you see", "h2"),
 
 # ----------------------------------------------------------------- 4 explorer ---
 story += chapter(4, "EXPLORER", "Find the right tracks", "Search the library by how tracks sound and feel, not only by "
-                 "BPM and key. Four views: Find, Map, Overlooked and Duplicates.")
+                 "BPM and key. Three views: Find, Overlooked and Duplicates.")
 story += [P("Find: filters", "h2"),
           steps(["Open <b>Explorer</b>. Set any combination of filters: BPM range, key (type <i>mixes with… 8A or Am</i> "
                  "to get compatible keys), energy, drive, mood, groove, texture, vocals, style, genre tag, your tags, "
@@ -421,10 +421,8 @@ story += [P("Find: filters", "h2"),
           P("Click <b>Find similar</b> on any track. Results are ranked by overall similarity of sound, mood, groove, "
             "energy, tempo and key, and every result says <i>why</i> it's similar, aspect by aspect. Adjust the weight "
             "of each aspect if, for example, you care about groove more than key."),
-          P("Map, Overlooked, Duplicates", "h2"),
-          *bullets(["<b>Map</b>: the whole library laid out by sound and mood, so similar tracks sit close together. "
-                    "Scroll to zoom, drag to pan, click a track to open its DNA, Shift-click to listen, Option-click to find similar, <b>reset view</b> to start over.",
-                    "<b>Overlooked</b>: good tracks you haven't touched (never opened, rated, tagged or crated), close in "
+          P("Overlooked, Duplicates", "h2"),
+          *bullets(["<b>Overlooked</b>: good tracks you haven't touched (never opened, rated, tagged or crated), close in "
                     "sound to the ones you love.",
                     "<b>Duplicates</b>: every group of copies of the same recording, and below them, <i>versions</i> "
                     "(different mixes or edits) for reference only."]),

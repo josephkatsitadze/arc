@@ -40,7 +40,6 @@ Each library was test-installed into a Python 3.12 environment on this Mac befor
 | **Chromaprint (`fpcalc`)** | LGPL-2.1 | via Homebrew | acoustic fingerprint for near-duplicate recordings | **Not used** (Phase 4): the discogs-effnet embedding already identifies the same recording (cosine ≥ 0.985 plus same tempo and key), with no extra dependency |
 | **essentia-tensorflow 2.1b6** | AGPL-3.0 | ✅ | runs the MTG models on CPU | Phase 3b/4 |
 | **MTG pretrained models** | **CC BY-NC-SA 4.0** | n/a | discogs-effnet embedding + heads; msd-musicnn → DEAM valence/arousal | Downloaded once on request, SHA-256 pinned |
-| **scikit-learn, umap-learn** | BSD | ✅ | PCA and UMAP for the library map | Phase 4 |
 | aubio | GPL-3.0 | build from source | onset/tempo | **Not chosen**: Essentia and librosa already cover it |
 | madmom | BSD code, **models CC BY-NC-SA** | fragile on Py ≥3.10 | excellent downbeat tracking | **Optional, later**: its models are non-commercial, so it stays an opt-in plugin |
 | pyrekordbox | MIT | pure Python | read Rekordbox 6/7 `master.db` (SQLCipher) and `rekordbox.xml` | Phase 8, **read-only** |
@@ -135,7 +134,7 @@ track_dna          energy, drive, groove/texture labels, mood_json (13 axes, eac
 track_ml           raw model outputs: voice curve stats, mood heads, DEAM valence/arousal,
                    moodtheme tags, Discogs styles (top 8)
 analysis_overrides your corrections: bpm, key, energy, drive, mood:<axis>, vocal, style; they always win
-calibration        library-wide cached data (percentile tables, the library map)
+calibration        library-wide cached data (percentile tables)
 track_user         rating 0–5, opened_count, last_opened_at
 crates             manual or smart (query_json); crate_tracks
 sets               name, preset, brief_json (the whole brief incl. stages), curves_json
@@ -272,9 +271,7 @@ Two heads were dropped after testing:
 - Default weights: sound .40, mood .20, groove .20, energy .10, harmony .05, tempo .05.
 - The explanation quotes the strongest aspects and the axes both tracks share.
 
-**Library map.** UMAP runs over the PCA-24 embedding, the mood axes, groove and energy/drive.
-- It runs in a separate process, one at a time, and is cached.
-- While analysis adds tracks, the last map is served until the library has grown by more than 10 %, and the UI says how many tracks are not on it yet.
+**Library map (removed, December 2026).** A UMAP projection of the library, first 2-D and then tried in 3-D, was removed: it looked interesting but didn't help pick tracks. Find (with similarity) and Overlooked cover that job. umap-learn left the dependencies with it.
 
 **Index.** The Explorer keeps an in-memory index rebuilt when a cheap DB signature changes (counts and latest timestamps of the analysis, model, DNA, override, tag, crate and user tables).
 
@@ -331,7 +328,7 @@ dj-intelligence/
                               runner.py (process pool, stages), keys.py
       dna.py                  energy/drive/groove/texture interpretation, overrides, validation
       mood.py                 13 mood axes, vocal class, style
-      explorer.py             filters, similarity, map, overlooked, near-duplicates
+      explorer.py             filters, similarity, overlooked, near-duplicates
       userdata.py             tags, crates, ratings
       sets.py                 set briefs, presets, stages, target curves, slot storage
       architect.py            recommendations (10 criteria, reasons, problems), peak/valley analysis
@@ -358,7 +355,7 @@ dj-intelligence/
 1. **Overview** (file: Dashboard.tsx): "Needs your attention", folders, scan progress, library health (formats, sample rates, errors, duplicates, analysis coverage)
 2. **Library**: dense, virtualised track table; search, sort, filter; detail inspector with editable metadata
 3. **Track DNA**: per-track profile, waveform, structure, radar ✅
-4. **Explorer**: multi-axis filters, similarity, library map, overlooked tracks, near-duplicates ✅
+4. **Explorer**: multi-axis filters, similarity, overlooked tracks, near-duplicates ✅
 5. **Set Architect**: brief, spine canvas, curves, slot recommendations, peak/valley analysis ✅
 6. **Transition Lab**: pair scoring with explanations, mix points, rendered two-deck audio preview ✅
 7. **Rekordbox & USB** (file: Export.tsx): Rekordbox import, Rekordbox XML, M3U8, USB preparation, backups ✅
@@ -388,7 +385,7 @@ dj-intelligence/
 | 1 ✅ | This document | — |
 | 2 ✅ | Tauri app, folders, recursive scan, metadata, artwork, SQLite, library view, overrides, exact duplicates, resumable incremental scans | Scan of `~/Music/DJ Library` (1,040 files) completes; rescan is incremental; no file touched |
 | 3 ✅ | Essentia/librosa analysis workers; BPM/key/loudness/waveform; energy & drive curves; structure; Track DNA screen with confidence & editing | Against file tags: BPM 190/200 equal (+6 within 1 BPM); key 94/179 exact, +57 fifth/parallel/relative. Disagreements reviewed in the Dashboard validation panel |
-| 4 ✅ | Explorer filters, similarity, custom tags, crates, ratings, library map (UMAP), near-duplicates (embedding-based instead of Chromaprint), overlooked tracks; model stage for mood/vocals/style | 12 tests with known inputs; checked in the app on the real library |
+| 4 ✅ | Explorer filters, similarity, custom tags, crates, ratings, near-duplicates (embedding-based instead of Chromaprint), overlooked tracks; model stage for mood/vocals/style | 12 tests with known inputs; checked in the app on the real library |
 | 5 ✅ | Set briefs, 9 presets, spine canvas with editable target curves, slot recommendations with reasons/problems and alternative directions, peak/valley and narrative analysis | 12 tests on a synthetic library with known values; built and checked in the app on the real library |
 | 6 ✅ | Transition scoring (12 criteria) + explanations and flags with creative overrides; adjustable mix points; offline-rendered two-track preview (key lock / vinyl, 3 approaches, EQ/bass swap, kick alignment) | 8 tests with synthetic tracks of known grids (beat placement measured in the rendered audio); checked in the app on the real library |
 | 7 | ~~Set Critic~~: removed from the plan at your request (Dec 2026) | — |

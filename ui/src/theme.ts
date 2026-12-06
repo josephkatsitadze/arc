@@ -5,8 +5,6 @@ export const C = {
 };
 /** Three-band waveform: lows deep blue, mids sky, highs cream. Lime stays for accents and curves. */
 export const WAVE = { low: "#3f86b8", mid: C.sky, high: C.cheviot };
-/** Categorical colours for the style map, distinct on Midnight Dreams. */
-export const CATEGORIES = [C.lime, C.sky, "#f4c35a", "#ff8a78", "#b9a6ff", "#6fd3c6", C.cheviot, "#f28fb1", "#7fa8ff", "#a3b86c"];
 export const rgba = (hex: string, a: number) => {
   const n = parseInt(hex.slice(1), 16);
   return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`;

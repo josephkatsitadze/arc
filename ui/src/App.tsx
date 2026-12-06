@@ -16,7 +16,7 @@ const NAV: { id: ViewId; label: string; hint: string; group: string }[] = [
   { id: "dashboard", label: "Overview", hint: "Health, lossless check, duplicates", group: "Your music" },
   { id: "library", label: "Library", hint: "Every track, sortable", group: "Your music" },
   { id: "dna", label: "Track DNA", hint: "One track in depth", group: "Your music" },
-  { id: "explorer", label: "Explorer", hint: "Find, map, crates, duplicates", group: "Build a set" },
+  { id: "explorer", label: "Explorer", hint: "Find, crates, duplicates", group: "Build a set" },
   { id: "architect", label: "Set Architect", hint: "Plan a set from a brief", group: "Build a set" },
   { id: "transitions", label: "Transition Lab", hint: "Hear how two tracks mix", group: "Build a set" },
   { id: "export", label: "Rekordbox & USB", hint: "Import, export, backups", group: "Take it out" },

@@ -14,7 +14,7 @@ dependencies = [
 [project.optional-dependencies]
 # Analysis stack (verified arm64 wheels on macOS). essentia-tensorflow = Essentia + the
 # TensorFlow runtime for the pretrained models (Phase 4); it replaces the plain essentia package.
-analysis = ["essentia-tensorflow", "librosa", "numpy", "scipy", "soundfile", "scikit-learn", "umap-learn"]
+analysis = ["essentia-tensorflow", "librosa", "numpy", "scipy", "soundfile"]
 
 [dependency-groups]
 dev = ["pytest>=8", "httpx>=0.27"]
