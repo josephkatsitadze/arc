@@ -80,6 +80,6 @@ ditto "$APP" "$STAGE/ARC.app"
 ln -s /Applications "$STAGE/Applications"
 rm -f "$DMG"
 hdiutil create -quiet -volname "ARC $VERSION" -srcfolder "$STAGE" -fs HFS+ -format ULMO "$DMG"
-shasum -a 256 "$DMG" | tee "$DMG.sha256"
+(cd "$(dirname "$DMG")" && shasum -a 256 "$(basename "$DMG")" | tee "$(basename "$DMG").sha256")   # file name only, no local path
 du -h "$APP" | tail -1
 ls -lh "$DMG"
